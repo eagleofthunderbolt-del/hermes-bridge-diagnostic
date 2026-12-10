@@ -680,7 +680,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .remove("pending_action_id").remove("pending_action_result")
             .remove("pending_action_stage").remove("pending_action_submit_time")
             .remove("pending_action_last_attempt")
-            .remove("pending_action_detected_time").apply()
+            .remove("pending_action_detected_time")
+            .putBoolean("context_handoff_pending", false)
+            .putBoolean("context_continue_clicked", false)
+            .remove("context_handoff_click_time").apply()
     }
 
     private fun dispatchTap(bounds: Rect): Boolean {
