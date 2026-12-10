@@ -40,12 +40,12 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge 0.5.9"
+            text = "HERMES Bridge 0.5.10"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "HERMES reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. When ChatGPT reaches its context limit, it selects the exact Continue in a new chat action, waits for the new conversation, restores the saved result there, and then submits it. Pending local actions are saved across accessibility-service reconnects. Sending is retried only while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands, access files, or perform network actions. Pause stops monitoring."
+            text = "HERMES reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. While ChatGPT is generating, HERMES waits before processing action markers, switching chats, or sending. A promotional Astra/Pro banner is ignored and is never treated as a context-limit signal or send control. When ChatGPT reaches its context limit, HERMES selects the exact Continue in a new chat action, waits for the new conversation, restores the saved result there, and then submits it. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands, access files, or perform network actions. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
@@ -169,7 +169,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.5.8")
+            appendLine("HERMES Bridge 0.5.10")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
