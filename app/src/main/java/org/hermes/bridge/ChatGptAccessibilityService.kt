@@ -661,8 +661,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
         val freshComposer = findNode(freshRoot) { it.isEditable } ?: return
+        // The new conversation starts with an explicit continuation handshake.
+        // Keep the saved action result after the token so this narrow handoff
+        // carries at least the pending operation across the chat boundary.
+        val continuationDraft = "resume-odin\\n\\n" + result
         val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, continuationDraft)
         }
         val inserted = try {
             freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
@@ -677,7 +681,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_NEW_CHAT_READY", CHATGPT_PACKAGE,
                 "id=" + id + " old_marker_absent=true result_restored=true")
             recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
-                "id=" + id + " tool=DEVICE_TIME destination=new_chat")
+                "id=" + id + " tool=DEVICE_TIME destination=new_chat continuation=resume-odin")
         } else {
             recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_WAITING", CHATGPT_PACKAGE,
                 "id=" + id + " reason=RESULT_INSERT_FAILED")
