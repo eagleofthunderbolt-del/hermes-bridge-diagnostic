@@ -14,11 +14,11 @@ import java.util.Locale
 class ChatGptAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
-        val now = System.currentTimeMillis()
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-            .putLong("service_connected_time", now)
-            .apply()
-        if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_MONITORING_PAUSED, false)) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // Pause must freeze every diagnostic write, including lifecycle timestamps.
+        if (!prefs.getBoolean(KEY_MONITORING_PAUSED, false)) {
+            val now = System.currentTimeMillis()
+            prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
         }
     }
