@@ -130,7 +130,7 @@ object UpdateManager {
             } catch (error: Exception) {
                 return "Open Odin and tap Update Odin to finish installation: ${error.message ?: error.javaClass.simpleName}"
             }
-            return "Allow Odin to install apps from this source, then return and tap Update Odin again."
+            return "Allow Odin to install apps from this source. Installation will resume when you return."
         }
 
         return try {
