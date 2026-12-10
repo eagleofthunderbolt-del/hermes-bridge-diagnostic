@@ -177,7 +177,8 @@ object UpdateManager {
         val targetCode = prefs.getLong("updater_target_version_code", -1L)
         val targetName = prefs.getString("updater_target_version_name", "").orEmpty()
 
-        if ((phase == "INSTALL_CONFIRMATION_PENDING" || phase == "INSTALL_SUCCESS_RESTARTING") &&\n            targetCode > 0L) {
+        if ((phase == "INSTALL_CONFIRMATION_PENDING" || phase == "INSTALL_SUCCESS_RESTARTING") &&
+            targetCode > 0L) {
             if (currentCode >= targetCode) {
                 val pendingAction = prefs.getString("pending_action_id", null)
                 prefs.edit()
