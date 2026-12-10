@@ -24,6 +24,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
 
         val textOutput = StringBuilder()
+        val seenText = HashSet<String>()
         val nodeOutput = StringBuilder()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
@@ -43,8 +44,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 val description = node.contentDescription?.toString()?.trim().orEmpty()
                 if (text.isNotEmpty() || description.isNotEmpty()) {
                     textNodes++
-                    appendValue(textOutput, text)
-                    appendValue(textOutput, description)
+                    appendValue(textOutput, seenText, text)
+                    appendValue(textOutput, seenText, description)
                 }
                 if (node.isClickable) clickableNodes++
                 if (node.isEditable) editableNodes++
@@ -129,8 +130,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         private const val MAX_CHARS = 16000
         private const val MAX_NODE_REPORT_CHARS = 12000
 
-        private fun appendValue(output: StringBuilder, value: String) {
-            if (value.isEmpty() || output.contains(value)) return
+        private fun appendValue(output: StringBuilder, seen: MutableSet<String>, value: String) {
+            if (value.isEmpty() || !seen.add(value)) return
             if (output.isNotEmpty()) output.append('\n')
             output.append(value)
         }
