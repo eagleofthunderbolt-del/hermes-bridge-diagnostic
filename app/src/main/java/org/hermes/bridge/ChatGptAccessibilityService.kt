@@ -346,7 +346,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
                         if (selected?.first !== candidate) candidate.first.recycle()
                     }
                 }
-                sendRoot.recycle()
             }
             if (!submitted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val imeRoot = rootInActiveWindow
