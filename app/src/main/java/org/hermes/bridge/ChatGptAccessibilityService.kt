@@ -3,6 +3,9 @@ package org.hermes.bridge
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -157,6 +160,108 @@ class ChatGptAccessibilityService : AccessibilityService() {
         } else {
             recordEvent(timestamp, eventName, eventPackage, "EMPTY_CAPTURE nodes=" + visited)
         }
+
+        // First real HERMES round-trip: a tiny, explicit local-tool allowlist.
+        // Only DEVICE_TIME is accepted; no shell, network, file, or arbitrary commands.
+        processHermesAction(captured)
+    }
+
+    private fun processHermesAction(captured: String) {
+        val match = Regex("HERMES_ACTION: DEVICE_TIME\\s+id=([A-Za-z0-9_-]{1,64})")
+            .find(captured) ?: return
+        val requestId = match.groupValues[1]
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val processed = prefs.getString("processed_action_ids", "").orEmpty()
+            .split(",").filter { it.isNotBlank() }.toMutableSet()
+        if (requestId in processed ||
+            prefs.getString("pending_action_id", null) == requestId
+        ) return
+
+        val composer = findNode(rootInActiveWindow ?: return) { it.isEditable }
+        if (composer == null) {
+            rememberProcessedAction(requestId)
+            recordEvent(System.currentTimeMillis(), "ACTION_BLOCKED", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=COMPOSER_NOT_FOUND")
+            return
+        }
+
+        val existingDraft = composer.text?.toString().orEmpty()
+        if (existingDraft.isNotBlank()) {
+            composer.recycle()
+            rememberProcessedAction(requestId)
+            recordEvent(System.currentTimeMillis(), "ACTION_BLOCKED", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=COMPOSER_NOT_EMPTY")
+            return
+        }
+
+        val result = "HERMES_RESULT id=" + requestId +
+            " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
+        }
+        val textSet = try {
+            composer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } finally {
+            composer.recycle()
+        }
+        if (!textSet) {
+            rememberProcessedAction(requestId)
+            recordEvent(System.currentTimeMillis(), "ACTION_BLOCKED", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=SET_TEXT_FAILED")
+            return
+        }
+
+        prefs.edit().putString("pending_action_id", requestId).apply()
+        Handler(Looper.getMainLooper()).postDelayed({
+            val sendButton = findNode(rootInActiveWindow ?: return@postDelayed) { node ->
+                node.isClickable &&
+                    ((node.contentDescription?.toString()?.contains("send", true) == true) ||
+                     (node.text?.toString()?.contains("send", true) == true))
+            }
+            val sent = try {
+                sendButton?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            } finally {
+                sendButton?.recycle()
+            }
+            rememberProcessedAction(requestId)
+            prefs.edit().remove("pending_action_id").apply()
+            recordEvent(System.currentTimeMillis(),
+                if (sent) "ACTION_SENT" else "ACTION_DRAFT_ONLY",
+                CHATGPT_PACKAGE, "id=" + requestId + " tool=DEVICE_TIME")
+        }, 500L)
+    }
+
+    // Consumes the supplied root and returns the matching node, if any.
+    private fun findNode(
+        root: AccessibilityNodeInfo,
+        predicate: (AccessibilityNodeInfo) -> Boolean
+    ): AccessibilityNodeInfo? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            if (node.packageName?.toString() == CHATGPT_PACKAGE && predicate(node)) {
+                while (queue.isNotEmpty()) queue.removeFirst().recycle()
+                return node
+            }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i)
+                if (child != null) {
+                    if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
+                    else child.recycle()
+                }
+            }
+            node.recycle()
+        }
+        return null
+    }
+
+    private fun rememberProcessedAction(requestId: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val ids = prefs.getString("processed_action_ids", "").orEmpty()
+            .split(",").filter { it.isNotBlank() }.toMutableList()
+        if (!ids.contains(requestId)) ids.add(requestId)
+        prefs.edit().putString("processed_action_ids", ids.takeLast(50).joinToString(",")).apply()
     }
 
     override fun onInterrupt() {
