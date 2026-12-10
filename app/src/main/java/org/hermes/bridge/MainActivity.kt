@@ -27,13 +27,6 @@ class MainActivity : Activity() {
     private lateinit var nodeReport: TextView
     private lateinit var eventHistory: TextView
     private lateinit var eventSummary: TextView
-    private val handler = Handler(Looper.getMainLooper())
-    private val refresh = object : Runnable {
-        override fun run() {
-            refreshDiagnostics()
-            handler.postDelayed(this, 1000)
-        }
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +35,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge 0.5.13"
+            text = "HERMES Bridge 0.5.16"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -50,6 +43,10 @@ class MainActivity : Activity() {
             text = "HERMES reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. While ChatGPT is generating, HERMES waits before processing action markers, switching chats, or sending. A promotional Astra/Pro banner is ignored and is never treated as a context-limit signal or send control. When ChatGPT reaches its context limit, HERMES selects the exact Continue in a new chat action, waits for the new conversation, restores the saved result there, and then submits it. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands, access files, or perform network actions. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
+        }
+        val refreshButton = Button(this).apply {
+            text = "Refresh diagnostics"
+            setOnClickListener { refreshDiagnostics(); Toast.makeText(this@MainActivity, "Diagnostics refreshed", Toast.LENGTH_SHORT).show() }
         }
         val settings = Button(this).apply {
             text = "Open Accessibility Settings"
@@ -111,7 +108,8 @@ class MainActivity : Activity() {
             ))
         }
         addButtonRow(monitoringButton, settings)
-        addButtonRow(copy, clear)
+        addButtonRow(refreshButton, copy)
+        addButtonRow(clear, Button(this).apply { text = " "; isEnabled = false })
 
         val metaTitle = sectionTitle("Latest capture diagnostics")
         metadata = bodyText()
@@ -219,7 +217,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.5.13")
+            appendLine("HERMES Bridge 0.5.16")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
@@ -261,12 +259,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        handler.removeCallbacks(refresh)
-        handler.post(refresh)
-    }
-
-    override fun onPause() {
-        handler.removeCallbacks(refresh)
-        super.onPause()
+        refreshDiagnostics()
     }
 }
