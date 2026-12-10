@@ -629,11 +629,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val snapshotBudget = (12000 - result.length - 600).coerceAtLeast(0)
         val visibleContextSnapshot = prefs.getString("latest_text", "").orEmpty().takeLast(snapshotBudget)
         val continuationDraft = buildString {
-            append("resume-odin\\n\\n")
-            append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\\n\\n")
-            append("ODIN_CONTEXT_SNAPSHOT\\n")
+            append("resume-odin\n\n")
+            append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\n\n")
+            append("ODIN_CONTEXT_SNAPSHOT\n")
             append(visibleContextSnapshot)
-            append("\\n\\nPending Odin operation result:\\n")
+            append("\n\nPending Odin operation result:\n")
             append(result)
         }
         val clickedAt = prefs.getLong("context_handoff_click_time", 0L)
