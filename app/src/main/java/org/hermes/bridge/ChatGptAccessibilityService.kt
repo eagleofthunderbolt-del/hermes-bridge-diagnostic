@@ -42,6 +42,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             } else {
                 heartbeatRunnable?.let(mainHandler::removeCallbacks)
                 heartbeatRunnable = null
+                // OFF means fully dormant: clear stale due state and never enqueue
+                // another heartbeat draft. Keep any already-staged result durable.
+                prefs.edit().putBoolean("heartbeat_due", false).apply()
                 if (prefs.getString("pending_action_tool", "") == "HEARTBEAT" &&
                     prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                     pendingSendRunnable?.let(mainHandler::removeCallbacks)
@@ -1073,11 +1076,17 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     private fun deferPendingSend(id: String, reason: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_id", null) != id ||
+            prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
+        val attempts = (prefs.getInt("pending_action_retry_count", 0) + 1).coerceAtMost(10)
+        prefs.edit().putInt("pending_action_retry_count", attempts).apply()
+        // Back off from 2s to at most 30s. Accessibility events can wake the
+        // pipeline sooner; do not hammer a missing ChatGPT root/control every second.
+        val delay = (1000L shl attempts.coerceAtMost(5)).coerceAtMost(30_000L)
         recordEvent(System.currentTimeMillis(), "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
-            "id=" + id + " reason=" + reason)
-        // A missing/temporarily disabled Send control must not strand the saved draft.
-        // Retry conservatively; SEND_ATTEMPTED is still never replayed automatically.
-        schedulePendingSend(1000L)
+            "id=$id reason=$reason retry=$attempts next_delay_ms=$delay")
+        schedulePendingSend(delay)
     }
 
     // Re-schedule a saved draft after a service reconnect or a fresh ChatGPT event.
@@ -1088,6 +1097,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val result = prefs.getString("pending_action_result", null) ?: return
         val stage = prefs.getString("pending_action_stage", "DRAFT_SET")
         if (stage != "DRAFT_SET") return
+        if (prefs.getString("pending_action_tool", "") == "HEARTBEAT" &&
+            !prefs.getBoolean("heartbeat_enabled", false)) return
 
         // Accessibility events arrive in bursts. Keep one queued send callback
         // per pending action instead of stacking one callback per event.
@@ -1368,7 +1379,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     node.getBoundsInScreen(b)
                     val label = (node.contentDescription?.toString() ?: node.text?.toString())
                         ?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                    val labelled = label in setOf("send", "send message", "send prompt")
+                    val viewId = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
+                    val labelled = label in setOf("send", "send message", "send prompt") ||
+                        (viewId.contains("send") && !viewId.contains("resend"))
                     val promotional = label.contains("upgrade") || label.contains("try pro") ||
                         label.contains("bring astra") || label.contains("full access")
                     if (labelled && !node.isEnabled) disabledSendControlVisible = true
@@ -1394,7 +1407,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val selected = candidates.firstOrNull { pair ->
             val label = (pair.first.contentDescription?.toString() ?: pair.first.text?.toString())
                 ?.trim()?.lowercase(Locale.ROOT).orEmpty()
-            label in setOf("send", "send message", "send prompt")
+            val viewId = pair.first.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
+            label in setOf("send", "send message", "send prompt") ||
+                (viewId.contains("send") && !viewId.contains("resend"))
         }
         if (selected == null) {
             deferPendingSend(id, if (disabledSendControlVisible) "SEND_CONTROL_DISABLED" else
