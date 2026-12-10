@@ -12,24 +12,51 @@ import java.util.Date
 import java.util.Locale
 
 class ChatGptAccessibilityService : AccessibilityService() {
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val now = System.currentTimeMillis()
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putLong("service_connected_time", now)
+            .apply()
+        recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // Pausing stops all diagnostic processing and event-history collection.
+        if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) return
+
         val eventPackage = event.packageName?.toString().orEmpty()
         val eventTime = System.currentTimeMillis()
         if (eventPackage != CHATGPT_PACKAGE) {
-            recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "IGNORED_NON_CHATGPT_EVENT")
+            // Read only the active window's package name; never inspect its content.
+            val activeRoot = rootInActiveWindow
+            val activeRootPackage = activeRoot?.packageName?.toString().orEmpty()
+            activeRoot?.recycle()
+            incrementCounter("other_event_count")
+            recordEvent(
+                eventTime,
+                eventTypeName(event.eventType),
+                eventPackage,
+                "IGNORED_NON_CHATGPT_EVENT activeRootPackage=" +
+                    (activeRootPackage.ifEmpty { "NONE" })
+            )
             return
         }
 
-        // Re-check the active window: delayed callbacks must not capture another app.
+        incrementCounter("chatgpt_event_count")
         val root = rootInActiveWindow
         if (root == null) {
+            incrementCounter("no_active_root_count")
             recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "NO_ACTIVE_ROOT")
             return
         }
         val rootPackage = root.packageName?.toString().orEmpty()
         if (rootPackage != CHATGPT_PACKAGE) {
             root.recycle()
+            incrementCounter("rejected_root_count")
             recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "REJECTED_ROOT_NOT_CHATGPT: " + rootPackage)
             return
         }
@@ -48,7 +75,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val node = queue.removeFirst()
             visited++
             try {
-                // Never inspect or traverse a node from a different package.
                 if (node.packageName?.toString() != CHATGPT_PACKAGE) continue
 
                 val text = node.text?.toString()?.trim().orEmpty()
@@ -96,16 +122,13 @@ class ChatGptAccessibilityService : AccessibilityService() {
             }
         }
 
-        // If the traversal limit was reached, release queued node handles too.
         while (queue.isNotEmpty()) queue.removeFirst().recycle()
 
         val captured = textOutput.toString().take(MAX_CHARS)
         val timestamp = System.currentTimeMillis()
         val eventName = eventTypeName(event.eventType)
         val metadata = buildString {
-            append("Captured: ").append(
-                SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(timestamp))
-            ).append('\n')
+            append("Captured: ").append(formatTimestamp(timestamp)).append('\n')
             append("Event: ").append(eventName).append(" (").append(event.eventType).append(")\n")
             append("Event package: ").append(event.packageName).append('\n')
             append("Active root package: ").append(rootPackage).append('\n')
@@ -116,14 +139,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Captured characters: ").append(captured.length)
         }
 
-        recordEvent(timestamp, eventTypeName(event.eventType), eventPackage, "CAPTURED root=" + rootPackage + " nodes=" + visited + " editable=" + editableNodes)
+        recordEvent(timestamp, eventName, eventPackage, "CAPTURED root=" + rootPackage + " nodes=" + visited + " editable=" + editableNodes)
         if (captured.isNotBlank()) {
-            getSharedPreferences("diagnostic", MODE_PRIVATE).edit()
+            prefs.edit()
                 .putString("latest_text", captured)
                 .putString("latest_meta", metadata)
                 .putString("latest_nodes", nodeOutput.toString().take(MAX_NODE_REPORT_CHARS))
                 .putLong("latest_capture_time", timestamp)
                 .apply()
+            incrementCounter("capture_count")
         }
     }
 
@@ -131,14 +155,29 @@ class ChatGptAccessibilityService : AccessibilityService() {
         recordEvent(System.currentTimeMillis(), "SERVICE_INTERRUPTED", "", "SERVICE_INTERRUPTED")
     }
 
+    private fun incrementCounter(key: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        prefs.edit().putInt(key, prefs.getInt(key, 0) + 1).apply()
+    }
+
     private fun recordEvent(time: Long, type: String, eventPackage: String, result: String) {
-        val prefs = getSharedPreferences("diagnostic", MODE_PRIVATE)
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val old = prefs.getString("event_history", "").orEmpty()
         val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(time))
         val entry = stamp + " | " + type + " | package=" + eventPackage + " | " + result
         val entries = (old.lines().filter { it.isNotBlank() } + entry).takeLast(40)
-        prefs.edit().putString("event_history", entries.joinToString("\n"))
-            .putLong("last_service_event_time", time).apply()
+        val edit = prefs.edit()
+            .putString("event_history", entries.joinToString("\n"))
+            .putLong("last_service_event_time", time)
+        if (eventPackage == CHATGPT_PACKAGE) edit.putLong("last_chatgpt_event_time", time)
+        if (eventPackage.isNotEmpty() && eventPackage != CHATGPT_PACKAGE) {
+            edit.putLong("last_other_event_time", time)
+        }
+        if (result == "NO_ACTIVE_ROOT") edit.putInt("no_active_root_count", prefs.getInt("no_active_root_count", 0) + 1)
+        if (result.startsWith("REJECTED_ROOT_NOT_CHATGPT")) {
+            edit.putInt("rejected_root_count", prefs.getInt("rejected_root_count", 0) + 1)
+        }
+        edit.apply()
     }
 
     private fun eventTypeName(type: Int): String = when (type) {
@@ -149,6 +188,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        const val PREFS_NAME = "diagnostic"
+        const val KEY_MONITORING_PAUSED = "monitoring_paused"
         private const val CHATGPT_PACKAGE = "com.openai.chatgpt"
         private const val MAX_NODES = 600
         private const val MAX_CHARS = 16000
@@ -159,6 +200,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (output.isNotEmpty()) output.append('\n')
             output.append(value)
         }
+
+        fun formatTimestamp(time: Long): String =
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(time))
 
         fun isEnabled(context: Context): Boolean {
             val expected = ComponentName(context, ChatGptAccessibilityService::class.java)
