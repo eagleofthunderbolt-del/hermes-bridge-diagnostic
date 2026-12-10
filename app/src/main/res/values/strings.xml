@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">HERMES Bridge Diagnostic</string>
+    <string name="accessibility_description">Read-only diagnostic that checks whether visible ChatGPT interface text is exposed to Android Accessibility. It does not click, type, send messages, or use the network.</string>
+</resources>
