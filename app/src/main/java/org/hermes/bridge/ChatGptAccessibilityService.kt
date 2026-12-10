@@ -562,7 +562,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val resultNode = if (resultRoot != null &&
             resultRoot.packageName?.toString() == CHATGPT_PACKAGE) {
             findNode(resultRoot) { node ->
-                node.isVisibleToUser &&
+                !node.isEditable && node.isVisibleToUser &&
                     ((node.text?.toString().orEmpty() + " " +
                         node.contentDescription?.toString().orEmpty()).contains(result))
             }
