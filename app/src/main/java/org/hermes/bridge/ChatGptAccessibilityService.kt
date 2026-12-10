@@ -148,7 +148,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val relevant = candidate.contains("ODIN_ACTION:", ignoreCase = true) ||
                 candidate.contains("HERMES_ACTION:", ignoreCase = true) ||
                 candidate.contains("[[ODIN_ACTION:", ignoreCase = true) ||
-                candidate.equals("Continue in a new chat", ignoreCase = true) ||
+                candidate.contains("Continue in a new chat", ignoreCase = true) ||
                 (pendingResult.isNotBlank() && candidate.contains(pendingResult))
             if (relevant && seenRelevant.add(candidate) &&
                 relevantOutput.length < MAX_CHARS
@@ -400,16 +400,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putBoolean("context_continue_clicked", false).apply()
             return
         }
-        // The phrase can also appear in ordinary conversation history. Do not
-        // create a handoff or snapshot unless an exact, clickable UI control exists.
-        val selected = button
-        if (selected == null) {
-            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
-                CHATGPT_PACKAGE, "exact_button_text_visible=true")
-            return
-        }
-        // Remember that a context barrier exists even if its button is not
-        // immediately clickable. Action results must never fall back into the old chat.
+        // The phrase may occur in ordinary conversation history. Establish a
+        // no-write barrier only after an exact visible UI label was found; clicking
+        // still requires the exact clickable control below.
+        if (!phraseVisible) return
         if (!prefs.getBoolean("context_handoff_pending", false)) {
             val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
                 .find(captured)?.groupValues?.get(1)
@@ -420,10 +414,21 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 .putString("context_handoff_old_action_id", oldActionId)
                 .putBoolean("context_handoff_pending", true)
                 .putBoolean("context_handoff_action_clicked", false)
-                .putLong("context_handoff_click_time", System.currentTimeMillis())
+                .remove("context_handoff_click_time")
                 .apply()
         }
-        if (prefs.getBoolean("context_continue_clicked", false)) {
+        val selected = button
+        if (selected == null) {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
+                CHATGPT_PACKAGE, "exact_button_text_visible=true handoff_barrier_active=true")
+            return
+        }
+        // If the exact control remains visible after a successful click, the
+        // navigation did not complete. Retry after a short cooldown instead of
+        // permanently treating ACTION_CLICK=true as proof of a transition.
+        val previousClick = prefs.getLong("context_handoff_click_time", 0L)
+        if (prefs.getBoolean("context_continue_clicked", false) &&
+            previousClick > 0L && System.currentTimeMillis() - previousClick < 1800L) {
             selected.recycle()
             return
         }
@@ -440,6 +445,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 .putBoolean("context_handoff_pending", true)
                 .putBoolean("context_handoff_action_clicked", true)
                 .putLong("context_handoff_click_time", System.currentTimeMillis())
+                .apply()
+        } else {
+            prefs.edit()
+                .putBoolean("context_continue_clicked", false)
+                .putBoolean("context_handoff_action_clicked", false)
                 .apply()
         }
         recordEvent(System.currentTimeMillis(),
@@ -730,10 +740,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
             "DIAGNOSTICS" -> buildDiagnosticsResult(requestId)
             else -> return
         }
-        val handoffAge = System.currentTimeMillis() -
-            prefs.getLong("context_handoff_click_time", 0L)
-        if (prefs.getBoolean("context_handoff_pending", false) &&
-            handoffAge in 0L..120000L) {
+        // Once the exact context-limit UI has been identified, never paste an
+        // action result into the old conversation, even while the click is pending
+        // or ChatGPT has not completed the transition yet.
+        if (prefs.getBoolean("context_handoff_pending", false)) {
             prefs.edit()
                 .putString("pending_action_id", requestId)
                 .putString("pending_action_result", result)
