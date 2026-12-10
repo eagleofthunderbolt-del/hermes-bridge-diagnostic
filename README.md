@@ -22,7 +22,7 @@ A successful build is not proof that the app works on physical hardware. On 2026
 
 ## Odin self-update and context continuation (0.6.0)
 
-- The updater is explicit, not a background polling loop. It runs only when the user taps **Update Odin** or the current ChatGPT conversation sends `HERMES_ACTION: UPDATE_SELF id=...`.
+- The updater is explicit, not a background polling loop. It runs only when the user taps **Update Odin** or the current ChatGPT conversation sends `ODIN_ACTION: UPDATE_SELF id=...` (the legacy `HERMES_ACTION` prefix remains accepted).
 - The updater reads the latest official GitHub release manifest, checks the expected package name and monotonically increasing version code, downloads only an APK hosted by this repository's GitHub Releases, checks SHA-256, and inspects the APK package/version before staging it.
 - Android PackageInstaller performs the installation. Android 12 still requires the user to allow installs from this source and confirm each update; the app cannot silently bypass that system confirmation.
 - App-private SharedPreferences and files are preserved during an in-place update because the application ID and stable CI signing key remain unchanged. Odin verifies the installed version after it is reopened. A pending HERMES/Odin action remains in app-private state for recovery.
