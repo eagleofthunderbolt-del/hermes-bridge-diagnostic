@@ -8,32 +8,27 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var monitoringButton: Button
     private lateinit var metadata: TextView
     private lateinit var captured: TextView
     private lateinit var nodeReport: TextView
     private lateinit var eventHistory: TextView
+    private lateinit var eventSummary: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
-            val prefs = getSharedPreferences("diagnostic", MODE_PRIVATE)
-            status.text = if (ChatGptAccessibilityService.isEnabled(this@MainActivity)) {
-                "Accessibility service: ENABLED in Android settings (live connection is not guaranteed)"
-            } else {
-                "Accessibility service: OFF"
-            }
-            metadata.text = prefs.getString("latest_meta", "No diagnostic event captured yet.")
-            captured.text = prefs.getString("latest_text", "No ChatGPT text captured yet.")
-            nodeReport.text = prefs.getString("latest_nodes", "No node details captured yet.")
-            eventHistory.text = prefs.getString("event_history", "No accessibility events recorded yet.")
+            refreshDiagnostics()
             handler.postDelayed(this, 1000)
         }
     }
@@ -45,12 +40,12 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge Diagnostic 0.2.2"
+            text = "HERMES Bridge Diagnostic 0.3.0"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "READ-ONLY diagnostic. It cannot click, type, send messages, or execute commands. Captures stay in this app's local preferences. Node flags are clues, not guaranteed labels for message text or interface controls."
+            text = "READ-ONLY diagnostic. It cannot click, type, send messages, or execute commands. Pause stops event processing and logging; Resume restarts it. Captures stay in this app's local preferences. Other apps' screen content is never inspected."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
@@ -58,53 +53,48 @@ class MainActivity : Activity() {
             text = "Open Accessibility Settings"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
+        monitoringButton = Button(this).apply {
+            setOnClickListener { toggleMonitoring() }
+        }
         val copy = Button(this).apply {
             text = "Copy all diagnostic logs"
-            setOnClickListener {
-                val log = buildString {
-                    appendLine("HERMES Bridge Diagnostic 0.2.2")
-                    appendLine()
-                    appendLine("=== Latest capture diagnostics ===")
-                    appendLine(metadata.text)
-                    appendLine()
-                    appendLine("=== Extracted visible text ===")
-                    appendLine(captured.text)
-                    appendLine()
-                    appendLine("=== Accessibility node details ===")
-                    appendLine(nodeReport.text)
-            appendLine()
-            appendLine("=== Recent accessibility event history (last 40) ===")
-            appendLine(eventHistory.text)
-                }
-                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("HERMES diagnostic logs", log))
-                Toast.makeText(this@MainActivity, "All diagnostic logs copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
-            }
+            setOnClickListener { copyAllLogs() }
         }
         val clear = Button(this).apply {
             text = "Clear captured text and diagnostics"
             setOnClickListener {
-                getSharedPreferences("diagnostic", MODE_PRIVATE).edit().clear().apply()
+                val paused = isMonitoringPaused()
+                getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+                    .edit().clear()
+                    .putBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, paused)
+                    .apply()
                 metadata.text = "No diagnostic event captured yet."
                 captured.text = "No ChatGPT text captured yet."
                 nodeReport.text = "No node details captured yet."
                 eventHistory.text = "No accessibility events recorded yet."
+                eventSummary.text = "Counters reset."
+                refreshDiagnostics()
             }
         }
+
         val metaTitle = sectionTitle("Latest capture diagnostics")
         metadata = bodyText()
         val textTitle = sectionTitle("Extracted visible text")
         captured = bodyText()
         val nodesTitle = sectionTitle("Accessibility node details")
         nodeReport = bodyText()
+        eventSummary = bodyText()
         eventHistory = bodyText()
 
         layout.addView(title)
         layout.addView(status)
         layout.addView(explain)
+        layout.addView(monitoringButton)
         layout.addView(settings)
         layout.addView(copy)
         layout.addView(clear)
+        layout.addView(sectionTitle("Background and event summary"))
+        layout.addView(eventSummary)
         layout.addView(metaTitle)
         layout.addView(metadata)
         layout.addView(textTitle)
@@ -114,8 +104,94 @@ class MainActivity : Activity() {
         layout.addView(sectionTitle("Recent accessibility event history (last 40)"))
         layout.addView(eventHistory)
 
-        val scroll = ScrollView(this).apply { addView(layout) }
-        setContentView(scroll)
+        setContentView(ScrollView(this).apply { addView(layout) })
+        refreshDiagnostics()
+    }
+
+    private fun isMonitoringPaused(): Boolean =
+        getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, false)
+
+    private fun toggleMonitoring() {
+        val paused = !isMonitoringPaused()
+        getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, paused)
+            .apply()
+        refreshDiagnostics()
+        Toast.makeText(
+            this,
+            if (paused) "HERMES monitoring paused" else "HERMES monitoring resumed",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    private fun refreshDiagnostics() {
+        val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+        val enabled = ChatGptAccessibilityService.isEnabled(this)
+        val paused = prefs.getBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, false)
+        status.text = "Accessibility service: " +
+            (if (enabled) "ENABLED in Android settings" else "OFF") +
+            " | Monitoring: " + (if (paused) "PAUSED" else "RUNNING") +
+            if (!enabled) "\nEnable the service in Android settings to receive events." else ""
+        monitoringButton.text = if (paused) "Resume monitoring" else "Pause monitoring"
+
+        metadata.text = prefs.getString("latest_meta", "No diagnostic event captured yet.")
+        captured.text = prefs.getString("latest_text", "No ChatGPT text captured yet.")
+        nodeReport.text = prefs.getString("latest_nodes", "No node details captured yet.")
+        eventHistory.text = prefs.getString("event_history", "No accessibility events recorded yet.")
+
+        val connected = prefs.getLong("service_connected_time", 0L)
+        val lastEvent = prefs.getLong("last_service_event_time", 0L)
+        val lastChatGpt = prefs.getLong("last_chatgpt_event_time", 0L)
+        val lastOther = prefs.getLong("last_other_event_time", 0L)
+        eventSummary.text = buildString {
+            appendLine("Service enabled in Android settings: ").append(if (enabled) "YES" else "NO")
+            appendLine("Monitoring: ").append(if (paused) "PAUSED (events are not processed)" else "RUNNING")
+            appendLine("Last service connection: ").append(formatTime(connected))
+            appendLine("Last accessibility callback processed: ").append(formatTime(lastEvent))
+            appendLine("Last ChatGPT event: ").append(formatTime(lastChatGpt))
+            appendLine("Last non-ChatGPT event: ").append(formatTime(lastOther))
+            appendLine("ChatGPT events: ").append(prefs.getInt("chatgpt_event_count", 0))
+            appendLine("Other-app events: ").append(prefs.getInt("other_event_count", 0))
+            appendLine("Successful text captures: ").append(prefs.getInt("capture_count", 0))
+            appendLine("ChatGPT events with no active root: ").append(prefs.getInt("no_active_root_count", 0))
+            append("ChatGPT events rejected because root was another package: ")
+                .append(prefs.getInt("rejected_root_count", 0))
+        }
+    }
+
+    private fun formatTime(time: Long): String =
+        if (time <= 0L) "Not recorded"
+        else SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(time))
+
+    private fun copyAllLogs() {
+        val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+        val log = buildString {
+            appendLine("HERMES Bridge Diagnostic 0.3.0")
+            appendLine()
+            appendLine("=== Background and event summary ===")
+            appendLine(eventSummary.text)
+            appendLine()
+            appendLine("=== Latest capture diagnostics ===")
+            appendLine(metadata.text)
+            appendLine()
+            appendLine("=== Extracted visible text ===")
+            appendLine(captured.text)
+            appendLine()
+            appendLine("=== Accessibility node details ===")
+            appendLine(nodeReport.text)
+            appendLine()
+            appendLine("=== Recent accessibility event history (last 40) ===")
+            appendLine(eventHistory.text)
+            appendLine()
+            appendLine("=== Monitoring state ===")
+            appendLine("Paused: " + isMonitoringPaused())
+            appendLine("Service enabled in Android settings: " + ChatGptAccessibilityService.isEnabled(this))
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("HERMES diagnostic logs", log))
+        Toast.makeText(this, "All diagnostic logs copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
     }
 
     private fun sectionTitle(value: String) = TextView(this).apply {
@@ -131,6 +207,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        handler.removeCallbacks(refresh)
         handler.post(refresh)
     }
 
