@@ -473,7 +473,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     private fun processHermesAction(captured: String) {
-        val match = Regex("HERMES_ACTION: (DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
+        val match = Regex("(?:HERMES|ODIN)_ACTION: (DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
             .find(captured) ?: return
         val tool = match.groupValues[1]
         val requestId = match.groupValues[2]
@@ -643,7 +643,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         // The old conversation still exposes its action marker. Its disappearance,
         // together with a blank composer in ChatGPT, is our new-chat readiness gate.
-        if (Regex("HERMES_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
+        if (Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
 
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
