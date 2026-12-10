@@ -169,6 +169,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         // Handle ChatGPT's explicit context-limit transition before normal tool actions.
         processContextLimitContinuation()
+        verifyPendingAction(captured)
 
         // First real HERMES round-trip: a tiny, explicit local-tool allowlist.
         // Only DEVICE_TIME is accepted; no shell, network, file, or arbitrary commands.
@@ -244,6 +245,41 @@ class ChatGptAccessibilityService : AccessibilityService() {
             CHATGPT_PACKAGE, "bounds=${bounds.flattenToString()}")
     }
 
+    // A successful Accessibility action is not proof that ChatGPT sent the message.
+    // Confirm only when the composer is empty and the exact result appears in chat.
+    private fun verifyPendingAction(captured: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val requestId = prefs.getString("pending_action_id", null) ?: return
+        val result = prefs.getString("pending_action_result", null) ?: return
+        val submittedAt = prefs.getLong("pending_action_submit_time", 0L)
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
+        val composer = findNode(root) { it.isEditable }
+        val composerText = try {
+            composer?.text?.toString().orEmpty()
+        } finally {
+            composer?.recycle()
+        }
+        if (composerText.isBlank() && captured.contains(result)) {
+            rememberProcessedAction(requestId)
+            prefs.edit().remove("pending_action_id")
+                .remove("pending_action_result")
+                .remove("pending_action_submit_time").apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
+                "id=" + requestId + " tool=DEVICE_TIME composer_empty=true result_visible_in_chat=true")
+        } else if (submittedAt > 0L && System.currentTimeMillis() - submittedAt > 10000L) {
+            rememberProcessedAction(requestId)
+            prefs.edit().remove("pending_action_id")
+                .remove("pending_action_result")
+                .remove("pending_action_submit_time").apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_SEND_UNCONFIRMED", CHATGPT_PACKAGE,
+                "id=" + requestId + " composer_still_contains_result=" + (composerText == result))
+        }
+    }
+
     private fun processHermesAction(captured: String) {
         val match = Regex("HERMES_ACTION: DEVICE_TIME\\s+id=([A-Za-z0-9_-]{1,64})")
             .find(captured) ?: return
@@ -270,6 +306,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
 
         val existingDraft = composer.text?.toString().orEmpty()
+        val composerLayoutDirection = composer.layoutDirection
         if (existingDraft.isNotBlank()) {
             composer.recycle()
             rememberProcessedAction(requestId)
@@ -336,44 +373,50 @@ class ChatGptAccessibilityService : AccessibilityService() {
             var submitted = false
             var submitMethod = "NONE"
             var chosenBounds = "none"
+            var candidateSummary = "none"
             val sendRoot = rootInActiveWindow
             if (sendRoot != null && sendRoot.packageName?.toString() == CHATGPT_PACKAGE) {
                 val density = resources.displayMetrics.density
-                val rowHeight = composerBounds.height().coerceAtLeast((40 * density).toInt())
-                val labelledCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                val horizontalCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                val verticalCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+                val minIcon = (24 * density).toInt()
+                val maxIcon = (64 * density).toInt()
+                val rowTolerance = (12 * density).toInt()
+                val belowTolerance = (2 * rowHeight).coerceAtLeast((72 * density).toInt())
+                val labelled = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+                val right = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+                val left = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+                val below = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
                 val queue = ArrayDeque<AccessibilityNodeInfo>()
                 queue.add(sendRoot)
                 while (queue.isNotEmpty()) {
                     val node = queue.removeFirst()
                     if (node.packageName?.toString() == CHATGPT_PACKAGE) {
                         if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
-                            val b = Rect()
-                            node.getBoundsInScreen(b)
+                            val bounds = Rect()
+                            node.getBoundsInScreen(bounds)
                             val label = (node.contentDescription?.toString() ?: node.text?.toString())
                                 ?.trim()?.lowercase(Locale.ROOT).orEmpty()
                             if (label in setOf("send", "send message", "send prompt")) {
-                                labelledCandidates.add(Pair(node, b))
-                                continue
-                            }
-                            val smallControl = b.width() in 1..(rowHeight * 3) &&
-                                b.height() in 1..(rowHeight * 2)
-                            val verticalAligned = kotlin.math.abs(
-                                b.centerY() - composerBounds.centerY()
-                            ) <= rowHeight
-                            val horizontalAligned = b.centerX() >= composerBounds.left - rowHeight &&
-                                b.centerX() <= composerBounds.right + rowHeight
-                            if (smallControl && verticalAligned &&
-                                b.centerX() >= composerBounds.centerX()) {
-                                horizontalCandidates.add(Pair(node, b))
-                                continue
-                            }
-                            if (smallControl && horizontalAligned &&
-                                b.centerY() > composerBounds.centerY() &&
-                                b.top <= composerBounds.bottom + rowHeight * 2) {
-                                verticalCandidates.add(Pair(node, b))
-                                continue
+                                labelled.add(Pair(node, bounds))
+                            } else {
+                                val w = bounds.width()
+                                val h = bounds.height()
+                                val ratio = if (h == 0) 0f else w.toFloat() / h.toFloat()
+                                val iconLike = w in minIcon..maxIcon && h in minIcon..maxIcon &&
+                                    ratio in 0.65f..1.55f
+                                val sameRow = bounds.bottom >= composerBounds.top - rowTolerance &&
+                                    bounds.top <= composerBounds.bottom + rowTolerance &&
+                                    kotlin.math.abs(bounds.centerY() - composerBounds.centerY()) <=
+                                        (rowHeight / 2 + rowTolerance)
+                                val nearBelow = bounds.top >= composerBounds.bottom - rowTolerance &&
+                                    bounds.top <= composerBounds.bottom + belowTolerance &&
+                                    kotlin.math.abs(bounds.centerX() - composerBounds.centerX()) <=
+                                        (composerBounds.width() / 2 + rowHeight)
+                                if (iconLike && sameRow) {
+                                    if (bounds.centerX() >= composerBounds.centerX()) right.add(Pair(node, bounds))
+                                    else left.add(Pair(node, bounds))
+                                } else if (iconLike && nearBelow) {
+                                    below.add(Pair(node, bounds))
+                                }
                             }
                         }
                         for (i in 0 until node.childCount) {
@@ -384,38 +427,42 @@ class ChatGptAccessibilityService : AccessibilityService() {
                             }
                         }
                     }
-                    val retained = labelledCandidates.any { it.first === node } ||
-                        horizontalCandidates.any { it.first === node } ||
-                        verticalCandidates.any { it.first === node }
-                    if (!retained) node.recycle()
+                    val kept = labelled.any { it.first === node } || right.any { it.first === node } ||
+                        left.any { it.first === node } || below.any { it.first === node }
+                    if (!kept) node.recycle()
                 }
-                val selected = labelledCandidates.firstOrNull()
-                    ?: horizontalCandidates.minByOrNull {
-                        kotlin.math.abs(it.second.centerX() - composerBounds.right) +
+                val rtl = composerLayoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+                val horizontal = if (rtl) left else right
+                val selected = labelled.firstOrNull()
+                    ?: horizontal.minByOrNull {
+                        kotlin.math.abs(it.second.centerX() - if (rtl) composerBounds.left else composerBounds.right) +
                             kotlin.math.abs(it.second.centerY() - composerBounds.centerY()) * 2
                     }
-                    ?: verticalCandidates.minByOrNull {
+                    ?: below.minByOrNull {
                         kotlin.math.abs(it.second.centerY() - composerBounds.bottom) +
                             kotlin.math.abs(it.second.centerX() - composerBounds.centerX()) * 2
                     }
+                candidateSummary = "labelled=" + labelled.size + ",right=" + right.size +
+                    ",left=" + left.size + ",below=" + below.size
                 if (selected != null) {
-                    chosenBounds = "${selected.second.left},${selected.second.top},${selected.second.right},${selected.second.bottom}"
+                    chosenBounds = selected.second.flattenToString()
                     submitted = try {
                         selected.first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                     } finally {
                         selected.first.recycle()
                     }
-                    if (submitted) {
-                        submitMethod = when {
-                            labelledCandidates.isNotEmpty() -> "LABELLED_ACCESSIBILITY_CLICK"
-                            horizontalCandidates.contains(selected) -> "GEOMETRY_HORIZONTAL"
-                            else -> "GEOMETRY_VERTICAL"
-                        }
+                    if (submitted) submitMethod = when {
+                        labelled.isNotEmpty() -> "LABELLED_ACCESSIBILITY_CLICK"
+                        below.contains(selected) -> "GEOMETRY_VERTICAL_ICON"
+                        rtl -> "GEOMETRY_RTL_LEFT_ICON"
+                        else -> "GEOMETRY_LTR_RIGHT_ICON"
                     }
                 }
-                (labelledCandidates + horizontalCandidates + verticalCandidates).forEach {
+                (labelled + right + left + below).forEach {
                     if (selected == null || it.first !== selected.first) it.first.recycle()
                 }
+            } else {
+                sendRoot?.recycle()
             }
             if (!submitted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val imeRoot = rootInActiveWindow
@@ -426,14 +473,21 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     ) == true
                 } finally {
                     imeComposer?.recycle()
-                    imeRoot?.recycle()
                 }
                 if (submitted) submitMethod = "IME_ENTER"
             }
-            finishPending()
-            recordEvent(System.currentTimeMillis(),
-                if (submitted) "ACTION_SUBMIT_TRIGGERED" else "ACTION_DRAFT_ONLY",
-                CHATGPT_PACKAGE, "id=" + requestId + " tool=DEVICE_TIME method=" + submitMethod + " bounds=" + chosenBounds + " orientation=" + resources.configuration.orientation)
+            if (submitted) {
+                prefs.edit().putString("pending_action_result", result)
+                    .putLong("pending_action_submit_time", System.currentTimeMillis()).apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_SUBMIT_TRIGGERED_WAITING_VERIFY",
+                    CHATGPT_PACKAGE, "id=" + requestId + " method=" + submitMethod +
+                        " bounds=" + chosenBounds + " candidates=" + candidateSummary)
+            } else {
+                finishPending()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY",
+                    CHATGPT_PACKAGE, "id=" + requestId + " reason=NO_SUBMIT_CONTROL candidates=" +
+                        candidateSummary + " bounds=" + chosenBounds)
+            }
         }, 500L)
     }
 
