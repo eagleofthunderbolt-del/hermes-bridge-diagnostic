@@ -339,7 +339,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Remember that a context barrier exists even if its button is not
         // immediately clickable. Action results must never fall back into the old chat.
         if (!prefs.getBoolean("context_handoff_pending", false)) {
+            val oldConversationSnapshot = prefs.getString("latest_text", "").orEmpty().takeLast(9000)
+            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\\\s+id=([A-Za-z0-9_-]{1,64})")
+                .find(oldConversationSnapshot)?.groupValues?.get(1).orEmpty()
             prefs.edit()
+                .putString("context_handoff_snapshot", oldConversationSnapshot)
+                .putString("context_handoff_old_action_id", oldActionId)
                 .putBoolean("context_handoff_pending", true)
                 .putBoolean("context_handoff_action_clicked", false)
                 .putLong("context_handoff_click_time", System.currentTimeMillis())
@@ -621,21 +626,34 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private fun resumePendingContextHandoff(captured: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (!prefs.getBoolean("context_handoff_pending", false) ||
-            !prefs.getBoolean("context_handoff_action_clicked", false) ||
-            prefs.getString("pending_action_stage", "") != "WAITING_NEW_CHAT") return
+            !prefs.getBoolean("context_handoff_action_clicked", false)) return
+
+        // If no tool result was waiting when the context barrier appeared, create
+        // a generic continuation job so the new chat still receives resume-odin.
+        if (prefs.getString("pending_action_stage", "") != "WAITING_NEW_CHAT") {
+            if (prefs.getString("pending_action_id", null) != null) return
+            val requestId = "resume-odin-" + System.currentTimeMillis()
+            val snapshot = prefs.getString("context_handoff_snapshot", "").orEmpty()
+            val continuation = buildString {
+                append("resume-odin\\n\\n")
+                append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\\n\\n")
+                append("ODIN_CONTEXT_SNAPSHOT\\n")
+                append(snapshot)
+            }
+            prefs.edit()
+                .putString("pending_action_id", requestId)
+                .putString("pending_action_result", continuation)
+                .putString("pending_action_tool", "CONTEXT_RESUME")
+                .putString("pending_action_stage", "WAITING_NEW_CHAT")
+                .putLong("pending_action_detected_time", System.currentTimeMillis())
+                .apply()
+            recordEvent(System.currentTimeMillis(), "CONTEXT_RESUME_QUEUED", CHATGPT_PACKAGE,
+                "id=" + requestId + " snapshot_chars=" + snapshot.length)
+        }
 
         val id = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
-        val snapshotBudget = (12000 - result.length - 600).coerceAtLeast(0)
-        val visibleContextSnapshot = prefs.getString("latest_text", "").orEmpty().takeLast(snapshotBudget)
-        val continuationDraft = buildString {
-            append("resume-odin\n\n")
-            append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\n\n")
-            append("ODIN_CONTEXT_SNAPSHOT\n")
-            append(visibleContextSnapshot)
-            append("\n\nPending Odin operation result:\n")
-            append(result)
-        }
+        val tool = prefs.getString("pending_action_tool", "DEVICE_TIME").orEmpty()
         val clickedAt = prefs.getLong("context_handoff_click_time", 0L)
         if (clickedAt <= 0L || System.currentTimeMillis() - clickedAt < 1200L) return
         if (isAssistantGenerating()) {
@@ -644,9 +662,26 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
 
-        // The old conversation still exposes its action marker. Its disappearance,
-        // together with a blank composer in ChatGPT, is our new-chat readiness gate.
-        if (Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
+        val oldActionId = prefs.getString("context_handoff_old_action_id", "").orEmpty()
+        if (oldActionId.isNotBlank() &&
+            Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\\\s+id=" +
+                Regex.escape(oldActionId)).containsMatchIn(captured)) return
+        if (captured.contains("continue in a new chat", ignoreCase = true)) return
+
+        val continuationDraft = if (tool == "CONTEXT_RESUME") {
+            result
+        } else {
+            val snapshotBudget = (12000 - result.length - 600).coerceAtLeast(0)
+            val snapshot = prefs.getString("context_handoff_snapshot", "").orEmpty().takeLast(snapshotBudget)
+            buildString {
+                append("resume-odin\\n\\n")
+                append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\\n\\n")
+                append("ODIN_CONTEXT_SNAPSHOT\\n")
+                append(snapshot)
+                append("\\n\\nPending Odin operation result:\\n")
+                append(result)
+            }
+        }
 
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
@@ -656,11 +691,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val composer = findNode(root) { it.isEditable } ?: return
         val existingDraft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
         if (existingDraft.isNotBlank()) {
-            if (existingDraft.filterNot { it.isWhitespace() } == continuationDraft.filterNot { it.isWhitespace() }) {
-                prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
-                prefs.edit().putBoolean("context_handoff_pending", false).apply()
+            if (existingDraft.filterNot { it.isWhitespace() } ==
+                continuationDraft.filterNot { it.isWhitespace() }) {
+                prefs.edit()
+                    .putString("pending_action_stage", "DRAFT_SET")
+                    .putBoolean("context_handoff_pending", false)
+                    .remove("context_handoff_snapshot")
+                    .remove("context_handoff_old_action_id")
+                    .apply()
                 recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_DRAFT_RECOVERED", CHATGPT_PACKAGE,
-                    "id=" + id + " existing_draft_matches_saved_result=true")
+                    "id=" + id + " existing_draft_matches_saved_continuation=true")
                 return
             }
             recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_WAITING", CHATGPT_PACKAGE,
@@ -674,9 +714,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
         val freshComposer = findNode(freshRoot) { it.isEditable } ?: return
-        // The new conversation starts with an explicit continuation handshake.
-        // Keep the saved action result after the token so this narrow handoff
-        // carries at least the pending operation across the chat boundary.
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, continuationDraft)
         }
@@ -689,11 +726,13 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit()
                 .putString("pending_action_stage", "DRAFT_SET")
                 .putBoolean("context_handoff_pending", false)
+                .remove("context_handoff_snapshot")
+                .remove("context_handoff_old_action_id")
                 .apply()
             recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_NEW_CHAT_READY", CHATGPT_PACKAGE,
-                "id=" + id + " old_marker_absent=true result_restored=true")
+                "id=" + id + " old_marker_absent=true continuation=resume-odin")
             recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
-                "id=" + id + " tool=DEVICE_TIME destination=new_chat continuation=resume-odin")
+                "id=" + id + " tool=" + tool + " destination=new_chat continuation=resume-odin")
         } else {
             recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_WAITING", CHATGPT_PACKAGE,
                 "id=" + id + " reason=RESULT_INSERT_FAILED")
