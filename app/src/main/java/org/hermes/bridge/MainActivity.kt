@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "Odin reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. While ChatGPT is generating, HERMES waits before processing action markers, switching chats, or sending. A promotional Astra/Pro banner is ignored and is never treated as a context-limit signal or send control. When ChatGPT reaches its context limit, HERMES selects the exact Continue in a new chat action, waits for the new conversation, restores the saved result there, and then submits it. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands, access files, or perform network actions. Pause stops monitoring."
+            text = "Odin reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. A promotional Astra/Pro banner is ignored and is never treated as a context-limit signal or send control. When ChatGPT reaches its context limit, Odin selects the exact Continue in a new chat action, waits for the new conversation, restores the saved result there, and then submits it. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to the explicit, user-triggered update check. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
@@ -208,6 +208,8 @@ class MainActivity : Activity() {
             appendLine("Duplicate text captures skipped: ").append(prefs.getInt("duplicate_capture_count", 0))
             appendLine("Diagnostic storage estimate: ").append(formatBytes(diagnosticStorageBytes(prefs)))
             appendLine("Retention: routine logs 7 days; important failures 30 days; hard budget 1 MB")
+            appendLine("Updater status: " + prefs.getString("updater_status", "No update request yet"))
+            appendLine("Updater phase: " + prefs.getString("updater_phase", "IDLE"))
             appendLine("ChatGPT events with no active root: ").append(prefs.getInt("no_active_root_count", 0))
             append("ChatGPT events rejected because root was another package: ")
                 .append(prefs.getInt("rejected_root_count", 0))
