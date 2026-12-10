@@ -42,4 +42,4 @@ GitHub Actions builds a debug APK using JDK 17, Gradle 8.9 and Android SDK 35. T
 
 ## Target device
 
-The intended test device is a Samsung Galaxy Tab SM-T505N running Android 12. Physical-device compatibility and behavior must be confirmed by testing on that tablet.
+The intended test device is a Samsung Galaxy Tab A7 (SM-T505N) running Android 12. Its working hardware profile, compatibility constraints, and empirically tuned HERMES timing baseline are documented in [docs/device-profile-sm-t505n.md](docs/device-profile-sm-t505n.md). Physical-device behavior must still be confirmed by testing on the tablet.
