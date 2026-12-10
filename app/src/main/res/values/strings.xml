@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">HERMES Bridge Diagnostic</string>
-    <string name="accessibility_description">Read-only diagnostic that checks whether visible ChatGPT interface text is exposed to Android Accessibility. It does not click, type, send messages, or use the network.</string>
+    <string name="app_name">Odin</string>
+    <string name="accessibility_description">Odin uses Android Accessibility to detect explicit allowlisted action markers in ChatGPT and perform bounded, user-authorized interface actions. It does not execute shell commands or access arbitrary files. Network access is used only for explicit update checks.</string>
 </resources>
