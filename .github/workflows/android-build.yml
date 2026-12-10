@@ -49,7 +49,7 @@ jobs:
           APK=app/build/outputs/apk/debug/app-debug.apk
           SHA256=$(sha256sum "$APK" | cut -d ' ' -f 1)
           cp "$APK" "odin-$VERSION_NAME.apk"
-          cat > hermes-update.json <<EOF
+          cat > odin-update.json <<EOF
           {
             "packageName": "org.hermes.bridge.v2",
             "versionCode": $VERSION_CODE,
