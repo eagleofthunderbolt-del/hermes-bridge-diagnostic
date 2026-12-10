@@ -523,7 +523,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     UpdateManager.installDownloadedUpdate(applicationContext)
                 } else ""
                 if (installStatus.isNotBlank()) {
-                    latest.edit().putString("updater_status", result.message + "\\n" + installStatus).apply()
+                    latest.edit().putString("updater_status", result.message + "\n" + installStatus).apply()
                 }
                 recordEvent(System.currentTimeMillis(), "UPDATER_CHECK_FINISHED", CHATGPT_PACKAGE,
                     "id=" + requestId + " update_ready=" + result.updateReady +
