@@ -17,7 +17,7 @@ The current app is an experimental prototype. It:
 - Records a pending submission and attempts to verify that the composer is empty and the exact result appears in the conversation.
 - Attempts to activate ChatGPT's exact **Continue in a new chat** context-limit option.
 
-A successful build is not proof that the app works on physical hardware. DEVICE_TIME execution and same-conversation result insertion have been observed on the target Samsung tablet. Automatic submission has also occurred in tests. The latest code change bounds delayed-send scheduling to one callback per pending action and cancels queued work when the accessibility service is destroyed. Timing and delivery confirmation remain under active validation. Context-limit continuation is not yet verified.
+A successful build is not proof that the app works on physical hardware. On 2026-12-10, the user confirmed two consecutive live `DEVICE_TIME` round-trips on the target Samsung tablet, without restarting the accessibility service. The assistant issued action IDs `sm505n-test-001` and `sm505n-test-002`; HERMES returned each result as a new message in the same ChatGPT conversation (timestamps 21:08:30.938 and 21:10:26.563, respectively). The user explicitly confirmed that both cycles worked automatically. This verifies two repeatable end-to-end cycles in one live session, but does not yet establish long-duration reliability, recovery after process/device restart, or behavior across ChatGPT UI changes. The latest code change bounds delayed-send scheduling to one callback per pending action and cancels queued work when the accessibility service is destroyed. Context-limit continuation is not yet verified.
 
 ## Not implemented yet
 
