@@ -213,18 +213,55 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         prefs.edit().putString("pending_action_id", requestId).apply()
         Handler(Looper.getMainLooper()).postDelayed({
-            val sendButton = findNode(rootInActiveWindow ?: return@postDelayed) { node ->
-                node.isClickable &&
-                    ((node.contentDescription?.toString()?.contains("send", true) == true) ||
-                     (node.text?.toString()?.contains("send", true) == true))
+            fun finishPending() {
+                rememberProcessedAction(requestId)
+                prefs.edit().remove("pending_action_id").apply()
+            }
+
+            if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) {
+                finishPending()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
+                    "id=" + requestId + " reason=PAUSED_BEFORE_SEND")
+                return@postDelayed
+            }
+
+            val activeRoot = rootInActiveWindow
+            if (activeRoot == null) {
+                finishPending()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
+                    "id=" + requestId + " reason=ACTIVE_ROOT_MISSING")
+                return@postDelayed
+            }
+
+            val currentComposer = findNode(activeRoot) { it.isEditable }
+            val draftStillMatches = try {
+                currentComposer?.text?.toString() == result
+            } finally {
+                currentComposer?.recycle()
+            }
+            if (!draftStillMatches) {
+                finishPending()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
+                    "id=" + requestId + " reason=COMPOSER_CHANGED")
+                return@postDelayed
+            }
+
+            val sendButton = findNode(rootInActiveWindow ?: run {
+                finishPending()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
+                    "id=" + requestId + " reason=ACTIVE_ROOT_MISSING")
+                return@postDelayed
+            }) { node ->
+                val label = (node.contentDescription?.toString() ?: node.text?.toString())
+                    ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                node.isClickable && label in setOf("send", "send message", "send prompt")
             }
             val sent = try {
                 sendButton?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             } finally {
                 sendButton?.recycle()
             }
-            rememberProcessedAction(requestId)
-            prefs.edit().remove("pending_action_id").apply()
+            finishPending()
             recordEvent(System.currentTimeMillis(),
                 if (sent) "ACTION_SENT" else "ACTION_DRAFT_ONLY",
                 CHATGPT_PACKAGE, "id=" + requestId + " tool=DEVICE_TIME")
