@@ -194,26 +194,52 @@ object UpdateManager {
             targetCode > 0L) {
             if (currentCode >= targetCode) {
                 val pendingAction = prefs.getString("pending_action_id", null)
+                val message = "Update verified: Odin $targetName (version code $currentCode) is running. " +
+                    "Saved Odin state remains in app storage." +
+                    if (pendingAction != null) " A pending action ($pendingAction) was preserved for recovery." else
+                    " The existing ChatGPT conversation is separate and remains open."
                 prefs.edit()
                     .putString("updater_phase", "POST_UPDATE_VERIFIED")
                     .putLong("updater_completed_time", System.currentTimeMillis())
                     .putBoolean("updater_resume_state_preserved", true)
                     .apply()
-                return "Update verified: Odin $targetName is running. Saved Odin state remains in app storage." +
-                    if (pendingAction != null) " A pending action ($pendingAction) was preserved for recovery." else
-                    " The existing ChatGPT conversation is separate and remains open."
+                stagePostUpdateReport(prefs, message)
+                return message
             }
             return "Installation has not completed. Current Odin version code: $currentCode."
         }
         if (phase == "POST_UPDATE_VERIFIED") {
             return "Last update verified. Odin state-preservation checkpoint is retained."
         }
+        if (phase in setOf("INSTALL_DECLINED_OR_FAILED", "INSTALL_STAGING_FAILED",
+                "INSTALL_CONFIRMATION_UNAVAILABLE")) {
+            val detail = prefs.getString("updater_last_install_error", "").orEmpty()
+            val message = "Update installation did not complete (phase: $phase)." +
+                if (detail.isNotBlank()) " Android reported: $detail" else
+                    " The previously installed Odin version remains available."
+            stagePostUpdateReport(prefs, message)
+            return message
+        }
         return when (phase) {
             "DOWNLOADED_AND_VERIFIED" -> "A verified update is ready to install."
             "WAITING_UNKNOWN_SOURCES_PERMISSION" -> "Return after allowing Odin to install updates from this source."
-            "INSTALL_STAGING_FAILED" -> "The previous installation attempt could not be staged. The current app remains installed."
             else -> "Updater state: $phase"
         }
+    }
+
+    private fun stagePostUpdateReport(prefs: android.content.SharedPreferences, message: String) {
+        if (prefs.getBoolean("updater_post_update_report_pending", false) ||
+            prefs.getBoolean("updater_post_update_report_queued_once", false)) return
+        val baseId = prefs.getString("updater_request_id", "odin-update").orEmpty()
+            .take(48).ifBlank { "odin-update" }
+        val reportId = baseId + "_post"
+        val report = "ODIN_RESULT id=$reportId tool=UPDATE_SELF_POST\n$message"
+        prefs.edit()
+            .putString("updater_post_update_report_id", reportId)
+            .putString("updater_post_update_report_text", report)
+            .putBoolean("updater_post_update_report_pending", true)
+            .putBoolean("updater_post_update_report_queued_once", true)
+            .apply()
     }
 
     fun hasDownloadedUpdate(context: Context): Boolean {
