@@ -1100,9 +1100,163 @@ class ChatGptAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed(task, delayMs)
     }
 
+    private fun scheduleHeartbeatCheck(delayMs: Long? = null) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.contains("heartbeat_enabled")) {
+            prefs.edit().putBoolean("heartbeat_enabled", true).apply()
+        }
+        if (!prefs.getBoolean("heartbeat_enabled", true)) return
+        heartbeatRunnable?.let(mainHandler::removeCallbacks)
+        val now = System.currentTimeMillis()
+        var dueAt = prefs.getLong("heartbeat_next_due_time", 0L)
+        if (dueAt <= 0L) {
+            dueAt = now + HEARTBEAT_INTERVAL_MS
+            prefs.edit().putLong("heartbeat_next_due_time", dueAt).apply()
+        }
+        val delay = delayMs ?: (dueAt - now).coerceAtLeast(1000L)
+        lateinit var task: Runnable
+        task = Runnable {
+            if (heartbeatRunnable === task) heartbeatRunnable = null
+            if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) {
+                scheduleHeartbeatCheck(60_000L)
+                return@Runnable
+            }
+            trySendHeartbeatIfDue()
+            val pendingTool = prefs.getString("pending_action_tool", "")
+            val nextDue = prefs.getLong("heartbeat_next_due_time", 0L)
+            val nextDelay = if (pendingTool == "HEARTBEAT" || nextDue <= System.currentTimeMillis()) {
+                60_000L
+            } else {
+                (nextDue - System.currentTimeMillis()).coerceAtLeast(1000L)
+            }
+            scheduleHeartbeatCheck(nextDelay)
+        }
+        heartbeatRunnable = task
+        mainHandler.postDelayed(task, delay.coerceAtLeast(1000L))
+    }
+
+    private fun trySendHeartbeatIfDue() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_MONITORING_PAUSED, false) ||
+            !prefs.getBoolean("heartbeat_enabled", true)) return
+        val now = System.currentTimeMillis()
+        var dueAt = prefs.getLong("heartbeat_next_due_time", 0L)
+        if (dueAt <= 0L) {
+            dueAt = now + HEARTBEAT_INTERVAL_MS
+            prefs.edit().putLong("heartbeat_next_due_time", dueAt).apply()
+            return
+        }
+        if (now < dueAt) return
+        prefs.edit().putBoolean("heartbeat_due", true).apply()
+        fun defer(reason: String) {
+            if (prefs.getString("heartbeat_last_defer_reason", "") != reason) {
+                prefs.edit().putString("heartbeat_last_defer_reason", reason).apply()
+                recordEvent(System.currentTimeMillis(), "HEARTBEAT_DEFERRED", CHATGPT_PACKAGE,
+                    "reason=" + reason)
+            }
+        }
+        if (prefs.getString("pending_action_id", null) != null) {
+            defer("ANOTHER_ACTION_PENDING")
+            return
+        }
+        if (prefs.getBoolean("context_handoff_pending", false)) {
+            defer("CONTEXT_HANDOFF_PENDING")
+            return
+        }
+        if (isAssistantGenerating()) {
+            defer("ASSISTANT_STILL_GENERATING")
+            return
+        }
+        val root = rootInActiveWindow
+        if (root == null || root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root?.recycle()
+            defer("CHATGPT_NOT_FOREGROUND")
+            return
+        }
+        val composer = findNode(root) { it.isEditable }
+        if (composer == null) {
+            defer("COMPOSER_NOT_FOUND")
+            return
+        }
+        val draft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
+        if (draft.isNotBlank()) {
+            defer("COMPOSER_NOT_EMPTY")
+            return
+        }
+        val requestId = "heartbeat-" + now
+        val message = "ODIN_HEARTBEAT id=" + requestId +
+            " status=RUNNING time=" + formatTimestamp(now) + " monitoring=ACTIVE"
+        prefs.edit()
+            .putString("pending_action_id", requestId)
+            .putString("pending_action_result", message)
+            .putString("pending_action_tool", "HEARTBEAT")
+            .putString("pending_action_stage", "SETTING_DRAFT")
+            .putLong("pending_action_detected_time", now)
+            .apply()
+        val freshRoot = rootInActiveWindow
+        if (freshRoot == null || freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
+            freshRoot?.recycle()
+            clearPendingAction()
+            defer("CHATGPT_ROOT_LOST")
+            return
+        }
+        val freshComposer = findNode(freshRoot) { it.isEditable }
+        if (freshComposer == null) {
+            clearPendingAction()
+            defer("COMPOSER_DISAPPEARED")
+            return
+        }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, message)
+        }
+        val inserted = try { freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }
+            finally { freshComposer.recycle() }
+        if (!inserted) {
+            clearPendingAction()
+            defer("SET_TEXT_FAILED")
+            return
+        }
+        prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+        recordEvent(System.currentTimeMillis(), "HEARTBEAT_DRAFT_INSERTED", CHATGPT_PACKAGE,
+            "id=" + requestId + " interval_ms=" + HEARTBEAT_INTERVAL_MS)
+        schedulePendingSend(350L)
+    }
+
+    private fun scheduleContextHandoffRetry() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.getBoolean("context_handoff_pending", false) ||
+            prefs.getBoolean(KEY_MONITORING_PAUSED, false)) {
+            contextHandoffRetryRunnable?.let(mainHandler::removeCallbacks)
+            contextHandoffRetryRunnable = null
+            return
+        }
+        if (contextHandoffRetryRunnable != null) return
+        lateinit var task: Runnable
+        task = Runnable {
+            if (contextHandoffRetryRunnable === task) contextHandoffRetryRunnable = null
+            if (!prefs.getBoolean("context_handoff_pending", false) ||
+                prefs.getBoolean(KEY_MONITORING_PAUSED, false)) return@Runnable
+            val attempts = prefs.getInt("context_handoff_retry_count", 0)
+            if (attempts >= MAX_CONTEXT_HANDOFF_RETRIES) {
+                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_RETRY_LIMIT",
+                    CHATGPT_PACKAGE, "attempts=" + attempts)
+                return@Runnable
+            }
+            prefs.edit().putInt("context_handoff_retry_count", attempts + 1).apply()
+            processContextLimitContinuation("")
+            scheduleContextHandoffRetry()
+        }
+        contextHandoffRetryRunnable = task
+        mainHandler.postDelayed(task, CONTEXT_HANDOFF_RETRY_DELAY_MS)
+    }
+
     override fun onDestroy() {
         pendingSendRunnable?.let(mainHandler::removeCallbacks)
+        heartbeatRunnable?.let(mainHandler::removeCallbacks)
+        contextHandoffRetryRunnable?.let(mainHandler::removeCallbacks)
         pendingSendRunnable = null
+        heartbeatRunnable = null
+        contextHandoffRetryRunnable = null
         scheduledPendingSendId = null
         super.onDestroy()
     }
@@ -1413,6 +1567,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val ACCESSIBILITY_BATCH_DELAY_MS = 180L
+        private const val HEARTBEAT_INTERVAL_MS = 10L * 60L * 1000L
+        private const val CONTEXT_HANDOFF_RETRY_DELAY_MS = 2000L
+        private const val MAX_CONTEXT_HANDOFF_RETRIES = 20
         const val PREFS_NAME = "diagnostic"
         const val KEY_MONITORING_PAUSED = "monitoring_paused"
         private const val CHATGPT_PACKAGE = "com.openai.chatgpt"
