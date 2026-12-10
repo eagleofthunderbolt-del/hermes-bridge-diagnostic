@@ -281,6 +281,9 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshDiagnostics()
+        UpdateManager.resumeWaitingInstall(this)?.let { installStatus ->
+            Toast.makeText(this, installStatus, Toast.LENGTH_LONG).show()
+        }
         status.append("\n" + UpdateManager.recoverAfterUpdate(this))
     }
 }
