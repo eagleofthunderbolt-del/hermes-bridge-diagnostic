@@ -369,10 +369,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val verifiedAt = System.currentTimeMillis()
             val detectedAt = prefs.getLong("pending_action_detected_time", 0L)
             val latency = if (detectedAt > 0L) verifiedAt - detectedAt else -1L
+            val tool = prefs.getString("pending_action_tool", "DEVICE_TIME") ?: "DEVICE_TIME"
             rememberProcessedAction(requestId)
             clearPendingAction()
             recordEvent(verifiedAt, "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
-                "id=" + requestId + " tool=DEVICE_TIME composer_empty=true result_visible_in_chat=true" +
+                "id=" + requestId + " tool=" + tool + " composer_empty=true result_visible_in_chat=true" +
                     " detection_to_verified_ms=" + latency)
         } else if (submittedAt > 0L && System.currentTimeMillis() - submittedAt > 10000L) {
             rememberProcessedAction(requestId)
@@ -389,10 +390,36 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
     }
 
+    // Return a privacy-minimized diagnostic bundle directly to the current ChatGPT
+    // conversation. Never include captured conversation text or accessibility node text.
+    private fun buildDiagnosticsResult(requestId: String): String {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val actionHistory = prefs.getString("action_history", "").orEmpty()
+            .lines().filter { it.isNotBlank() }.takeLast(40).joinToString("\n")
+        val payloadBytes = listOf("latest_text", "latest_meta", "latest_nodes")
+            .sumOf { key -> prefs.getString(key, "").orEmpty().toByteArray(Charsets.UTF_8).size }
+        val report = buildString {
+            append("HERMES Bridge diagnostics\n")
+            append("Monitoring: ").append(if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) "PAUSED" else "RUNNING").append('\n')
+            append("Service enabled: ").append(isEnabled(this@ChatGptAccessibilityService)).append('\n')
+            append("ChatGPT events: ").append(prefs.getInt("chatgpt_event_count", 0)).append('\n')
+            append("Other-app events: ").append(prefs.getInt("other_event_count", 0)).append('\n')
+            append("Unique captures: ").append(prefs.getInt("capture_count", 0)).append('\n')
+            append("Duplicate captures skipped: ").append(prefs.getInt("duplicate_capture_count", 0)).append('\n')
+            append("No active root: ").append(prefs.getInt("no_active_root_count", 0)).append('\n')
+            append("Rejected non-ChatGPT roots: ").append(prefs.getInt("rejected_root_count", 0)).append('\n')
+            append("Capture payload storage bytes (size only): ").append(payloadBytes).append('\n')
+            append("Recent action history (no captured conversation text):\n")
+            append(actionHistory.ifBlank { "(empty)" })
+        }
+        return ("HERMES_RESULT id=" + requestId + " tool=DIAGNOSTICS\n" + report).take(10000)
+    }
+
     private fun processHermesAction(captured: String) {
-        val match = Regex("HERMES_ACTION: DEVICE_TIME\\s+id=([A-Za-z0-9_-]{1,64})")
+        val match = Regex("HERMES_ACTION: (DEVICE_TIME|DIAGNOSTICS)\\s+id=([A-Za-z0-9_-]{1,64})")
             .find(captured) ?: return
-        val requestId = match.groupValues[1]
+        val tool = match.groupValues[1]
+        val requestId = match.groupValues[2]
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val processed = prefs.getString("processed_action_ids", "").orEmpty()
             .split(",").filter { it.isNotBlank() }.toMutableSet()
@@ -422,8 +449,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         // If ChatGPT has reached its context limit, do not write into the old
         // conversation. Persist the exact result and wait for the new-chat handoff.
-        val result = "HERMES_RESULT id=" + requestId +
-            " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
+        val result = when (tool) {
+            "DEVICE_TIME" -> "HERMES_RESULT id=" + requestId +
+                " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
+            "DIAGNOSTICS" -> buildDiagnosticsResult(requestId)
+            else -> return
+        }
         val handoffAge = System.currentTimeMillis() -
             prefs.getLong("context_handoff_click_time", 0L)
         if (prefs.getBoolean("context_handoff_pending", false) &&
@@ -431,6 +462,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit()
                 .putString("pending_action_id", requestId)
                 .putString("pending_action_result", result)
+                .putString("pending_action_tool", tool)
                 .putString("pending_action_stage", "WAITING_NEW_CHAT")
                 .apply()
             recordEvent(System.currentTimeMillis(), "ACTION_WAITING_NEW_CHAT", CHATGPT_PACKAGE,
@@ -471,6 +503,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Save intent before mutating the composer; a service restart can recover this stage.
         prefs.edit().putString("pending_action_id", requestId)
             .putString("pending_action_result", result)
+            .putString("pending_action_tool", tool)
             .putString("pending_action_stage", "SETTING_DRAFT").apply()
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
@@ -490,7 +523,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
         recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
-            "id=" + requestId + " tool=DEVICE_TIME draft_saved=true")
+            "id=" + requestId + " tool=" + tool + " draft_saved=true")
         schedulePendingSend(350L)
 
     }
@@ -516,7 +549,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         // The old conversation still exposes its action marker. Its disappearance,
         // together with a blank composer in ChatGPT, is our new-chat readiness gate.
-        if (Regex("HERMES_ACTION: DEVICE_TIME\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
+        if (Regex("HERMES_ACTION: (?:DEVICE_TIME|DIAGNOSTICS)\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
 
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
@@ -778,7 +811,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private fun clearPendingAction() {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .remove("pending_action_id").remove("pending_action_result")
-            .remove("pending_action_stage").remove("pending_action_submit_time")
+            .remove("pending_action_tool").remove("pending_action_stage").remove("pending_action_submit_time")
             .remove("pending_action_last_attempt")
             .remove("pending_action_detected_time")
             .putBoolean("context_handoff_pending", false)
