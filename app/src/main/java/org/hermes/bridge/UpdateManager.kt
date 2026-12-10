@@ -123,7 +123,7 @@ object UpdateManager {
             prefs.edit().putString("updater_phase", "WAITING_UNKNOWN_SOURCES_PERMISSION").apply()
             val permissionIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${activity.packageName}")
+                Uri.parse("package:${context.packageName}")
             )
             try {
                 context.startActivity(permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -135,8 +135,8 @@ object UpdateManager {
 
         return try {
             val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-            params.setAppPackageName(activity.packageName)
-            val installer = activity.packageManager.packageInstaller
+            params.setAppPackageName(context.packageName)
+            val installer = context.packageManager.packageInstaller
             val sessionId = installer.createSession(params)
             val session = installer.openSession(sessionId)
             try {
@@ -147,7 +147,7 @@ object UpdateManager {
                     }
                 }
                 prefs.edit()
-                    .putLong("updater_previous_version_code", installedVersionCode(activity))
+                    .putLong("updater_previous_version_code", installedVersionCode(context))
                     .putLong("updater_target_version_code", targetCode)
                     .putString("updater_target_version_name",
                         prefs.getString("updater_staged_version_name", "").orEmpty())
