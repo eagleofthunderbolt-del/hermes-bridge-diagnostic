@@ -299,11 +299,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
             composer?.recycle()
         }
         if (composerText.isBlank() && captured.contains(result)) {
-            rememberProcessedAction(requestId)
-            clearPendingAction()
             val verifiedAt = System.currentTimeMillis()
             val detectedAt = prefs.getLong("pending_action_detected_time", 0L)
             val latency = if (detectedAt > 0L) verifiedAt - detectedAt else -1L
+            rememberProcessedAction(requestId)
+            clearPendingAction()
             recordEvent(verifiedAt, "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
                 "id=" + requestId + " tool=DEVICE_TIME composer_empty=true result_visible_in_chat=true" +
                     " detection_to_verified_ms=" + latency)
@@ -311,7 +311,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             rememberProcessedAction(requestId)
             prefs.edit().remove("pending_action_id")
                 .remove("pending_action_result")
-                .remove("pending_action_submit_time").apply()
+                .remove("pending_action_submit_time")
+                .remove("pending_action_detected_time").apply()
             recordEvent(System.currentTimeMillis(), "ACTION_SEND_UNCONFIRMED", CHATGPT_PACKAGE,
                 "id=" + requestId + " composer_still_contains_result=" + (composerText == result))
         }
