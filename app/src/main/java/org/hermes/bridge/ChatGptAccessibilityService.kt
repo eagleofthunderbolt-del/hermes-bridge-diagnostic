@@ -23,6 +23,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // Privacy migration: older builds stored ordinary ChatGPT text and node dumps.
+        // New builds retain only explicit Odin markers and bounded operational metadata.
+        prefs.edit().remove("latest_text").remove("latest_nodes").apply()
         // Pause must freeze every diagnostic write, including lifecycle timestamps.
         if (!prefs.getBoolean(KEY_MONITORING_PAUSED, false)) {
             val now = System.currentTimeMillis()
@@ -35,6 +38,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             UpdateManager.resumeWaitingInstall(applicationContext)?.let { installStatus ->
                 prefs.edit().putString("updater_status", installStatus).apply()
             }
+            val recoveryStatus = UpdateManager.recoverAfterUpdate(applicationContext)
+            prefs.edit().putString("updater_recovery_status", recoveryStatus).apply()
         }
     }
 
@@ -204,11 +209,29 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Context handoff and action detection now see only explicitly relevant text.
         val contextHandoffPending = prefs.getBoolean("context_handoff_pending", false)
         if (captured.contains("continue in a new chat", ignoreCase = true) || contextHandoffPending) {
-            processContextLimitContinuation()
+            processContextLimitContinuation(captured)
         }
-        // Deliver a durable post-install or failure report only when ChatGPT is
-        // visibly active. Keep it queued if another action or non-empty composer blocks it.
+        // Retry the initial UPDATE_SELF status until it is safely staged in the
+        // normal pending-action pipeline. A missing root or occupied composer must
+        // not silently discard the report.
+        if (prefs.getBoolean("updater_initial_report_pending", false) &&
+            prefs.getString("pending_action_id", null) == null
+        ) {
+            val reportId = prefs.getString("updater_initial_report_id", null)
+            val reportText = prefs.getString("updater_initial_report_text", null)
+            if (!reportId.isNullOrBlank() && !reportText.isNullOrBlank()) {
+                queueUpdaterResult(reportId, reportText)
+                if (prefs.getString("pending_action_id", null) == reportId) {
+                    prefs.edit().putBoolean("updater_initial_report_pending", false).apply()
+                    recordEvent(System.currentTimeMillis(), "UPDATER_INITIAL_REPORT_QUEUED",
+                        CHATGPT_PACKAGE, "id=" + reportId)
+                }
+            }
+        }
+        // Deliver a durable post-install or failure report only after the initial
+        // update status has entered the send pipeline.
         if (prefs.getBoolean("updater_post_update_report_pending", false) &&
+            !prefs.getBoolean("updater_initial_report_pending", false) &&
             prefs.getString("pending_action_id", null) == null
         ) {
             val reportId = prefs.getString("updater_post_update_report_id", null)
@@ -276,9 +299,49 @@ class ChatGptAccessibilityService : AccessibilityService() {
         return generating
     }
 
+    // Build a compact handoff from Odin's structured operational state. Never copy
+    // ordinary ChatGPT conversation text into persistent storage or a new chat.
+    private fun buildContextSnapshot(prefs: android.content.SharedPreferences): String {
+        val history = prefs.getString("action_history", "").orEmpty()
+            .lines().filter { it.isNotBlank() }.takeLast(12)
+        val pendingId = prefs.getString("pending_action_id", "none").orEmpty()
+        val pendingTool = prefs.getString("pending_action_tool", "none").orEmpty()
+        val pendingStage = prefs.getString("pending_action_stage", "none").orEmpty()
+        val pendingResult = prefs.getString("pending_action_result", "").orEmpty().take(1800)
+        return buildString {
+            append("ACTIVE TASK / OBJECTIVE\n")
+            append("Continue work on the Odin Android bridge in this same ChatGPT project. ")
+            append("The existing ChatGPT conversation is the primary reasoning interface; Odin ")
+            append("executes only explicitly allowlisted Android actions.\n\n")
+            append("COMPLETED WORK / RECENT ACTIONS\n")
+            append(history.joinToString("\n").ifBlank { "(No recent action records.)" })
+            append("\n\nDECISIONS AND CONSTRAINTS\n")
+            append("- Target device: Samsung Galaxy Tab A7 SM-T505N, Android 12.\n")
+            append("- Package: org.hermes.bridge.v2.\n")
+            append("- No unrestricted shell, root, or background polling.\n")
+            append("- Treat AI output as untrusted; deterministic validation controls execution.\n")
+            append("- Wait for every GitHub Actions build to finish, then verify release and APK metadata.\n")
+            append("\nPENDING OPERATIONS / RESULTS\n")
+            append("Action id: ").append(pendingId).append('\n')
+            append("Tool: ").append(pendingTool).append('\n')
+            append("Stage: ").append(pendingStage).append('\n')
+            if (pendingResult.isNotBlank()) append("Saved result: ").append(pendingResult).append('\n')
+            append("Updater phase: ").append(prefs.getString("updater_phase", "unknown")).append('\n')
+            append("Updater status: ").append(prefs.getString("updater_status", "none")).append('\n')
+            append("Initial update report pending: ").append(prefs.getBoolean("updater_initial_report_pending", false)).append('\n')
+            append("Post-update report pending: ").append(prefs.getBoolean("updater_post_update_report_pending", false)).append('\n')
+            append("\nCURRENT BUILD / TEST STATUS\n")
+            append("Installed app version must be checked from the current Android package; ")
+            append("the latest repository workflow/release must be queried before claiming a build is current.\n")
+            append("\nBLOCKERS / NEXT TASKS\n")
+            append("Resume any saved pending action without overwriting an occupied composer. ")
+            append("Verify the next build, updater recovery, privacy behavior, and real device round-trips.")
+        }.take(6500)
+    }
+
     // Click only ChatGPT's exact context-limit action. This is intentionally not
     // a generic dialog/button clicker: unrelated prompts and buttons are ignored.
-    private fun processContextLimitContinuation() {
+    private fun processContextLimitContinuation(captured: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (isAssistantGenerating()) {
             if (!prefs.getBoolean("context_limit_waiting_generation_logged", false)) {
@@ -348,14 +411,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Remember that a context barrier exists even if its button is not
         // immediately clickable. Action results must never fall back into the old chat.
         if (!prefs.getBoolean("context_handoff_pending", false)) {
-            val rawOldConversationSnapshot = prefs.getString("latest_text", "").orEmpty()
             val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
-                .find(rawOldConversationSnapshot)?.groupValues?.get(1).orEmpty()
-            val oldConversationSnapshot = rawOldConversationSnapshot
-                .replace(Regex("(?m)(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=[A-Za-z0-9_-]{1,64}"), "[previous action marker omitted]")
-                .takeLast(9000)
+                .find(captured)?.groupValues?.get(1)
+                ?: prefs.getString("pending_action_id", "").orEmpty()
+            val snapshot = buildContextSnapshot(prefs)
             prefs.edit()
-                .putString("context_handoff_snapshot", oldConversationSnapshot)
+                .putString("context_handoff_snapshot", snapshot)
                 .putString("context_handoff_old_action_id", oldActionId)
                 .putBoolean("context_handoff_pending", true)
                 .putBoolean("context_handoff_action_clicked", false)
@@ -617,8 +678,18 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     .putString("updater_phase", phase)
                     .putLong("updater_last_check_time", System.currentTimeMillis())
                     .putBoolean("updater_install_after_report", result.updateReady)
+                    .putString("updater_initial_report_id", requestId)
+                    .putString("updater_initial_report_text", response)
+                    .putBoolean("updater_initial_report_pending", true)
                     .apply()
-                mainHandler.post { queueUpdaterResult(requestId, response) }
+                mainHandler.post {
+                    if (latest.getString("pending_action_id", null) == null) {
+                        queueUpdaterResult(requestId, response)
+                        if (latest.getString("pending_action_id", null) == requestId) {
+                            latest.edit().putBoolean("updater_initial_report_pending", false).apply()
+                        }
+                    }
+                }
                 recordEvent(System.currentTimeMillis(), "UPDATER_CHECK_FINISHED", CHATGPT_PACKAGE,
                     "id=" + requestId + " update_ready=" + result.updateReady + " response_queued=true")
             }
