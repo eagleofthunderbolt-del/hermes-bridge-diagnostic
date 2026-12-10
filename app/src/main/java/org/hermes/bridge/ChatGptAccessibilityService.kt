@@ -20,10 +20,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var scheduledPendingSendId: String? = null
     private var pendingSendRunnable: Runnable? = null
-    private companion object {
-        const val ACCESSIBILITY_BATCH_DELAY_MS = 180L
-    }
-
     override fun onServiceConnected() {
         super.onServiceConnected()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -42,6 +38,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private var pendingAccessibilityType = 0
     private var pendingAccessibilityCount = 0
     private var pendingOtherEventCount = 0
+    private var pendingDuplicateCaptureCount = 0
     private var pendingAccessibilityRunnable: Runnable? = null
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -195,10 +192,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (captured.isNotBlank()) {
             val previousText = prefs.getString("latest_text", null)
             if (captured == previousText) {
-                val duplicateCount = prefs.getInt("duplicate_capture_count", 0) + 1
                 // Persist this counter in batches; repeated identical UI callbacks are common.
-                if (duplicateCount == 1 || duplicateCount % 10 == 0) {
-                    prefs.edit().putInt("duplicate_capture_count", duplicateCount).apply()
+                pendingDuplicateCaptureCount++
+                if (pendingDuplicateCaptureCount >= 10) {
+                    prefs.edit().putInt(
+                        "duplicate_capture_count",
+                        prefs.getInt("duplicate_capture_count", 0) + pendingDuplicateCaptureCount
+                    ).apply()
+                    pendingDuplicateCaptureCount = 0
                 }
             } else {
                 prefs.edit()
@@ -1049,6 +1050,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val ACCESSIBILITY_BATCH_DELAY_MS = 180L
         const val PREFS_NAME = "diagnostic"
         const val KEY_MONITORING_PAUSED = "monitoring_paused"
         private const val CHATGPT_PACKAGE = "com.openai.chatgpt"
