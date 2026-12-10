@@ -23,7 +23,7 @@ import org.json.JSONObject
  * Conservative self-updater.
  *
  * Checks a public GitHub Release manifest, downloads only a newer matching
- * HERMES package, verifies its SHA-256 and APK metadata, then stages it through
+ * Odin package, verifies its SHA-256 and APK metadata, then stages it through
  * Android PackageInstaller. Android still owns the final confirmation screen.
  */
 object UpdateManager {
@@ -31,8 +31,8 @@ object UpdateManager {
     private const val MANIFEST_URL =
         "https://github.com/$REPOSITORY/releases/latest/download/odin-update.json"
     private const val PREFS = ChatGptAccessibilityService.PREFS_NAME
-    private const val APK_FILE = "hermes-update.apk"
-    private const val APK_PART_FILE = "hermes-update.apk.part"
+    private const val APK_FILE = "odin-update.apk"
+    private const val APK_PART_FILE = "odin-update.apk.part"
 
     data class CheckResult(val message: String, val updateReady: Boolean = false)
 
@@ -58,11 +58,11 @@ object UpdateManager {
                 prefs.edit().putLong("updater_last_check_time", System.currentTimeMillis()).apply()
 
                 if (targetCode <= installedCode) {
-                    CheckResult("HERMES is up to date (installed $installedCode, latest $targetCode).")
+                    CheckResult("Odin is up to date (installed $installedCode, latest $targetCode).")
                 } else {
                     val apkUrl = manifest.getString("apkUrl")
                     require(apkUrl.startsWith("https://github.com/$REPOSITORY/releases/download/")) {
-                        "Update rejected: APK is not hosted in the official HERMES release."
+                        "Update rejected: APK is not hosted in the official Odin release."
                     }
                     val staged = File(appContext.filesDir, APK_FILE)
                     val alreadyStaged = prefs.getLong("updater_staged_version_code", -1L) == targetCode &&
@@ -92,12 +92,20 @@ object UpdateManager {
                         .putString("updater_staged_apk_path", staged.absolutePath)
                         .putString("updater_phase", "DOWNLOADED_AND_VERIFIED")
                         .apply()
-                    CheckResult("Verified HERMES $targetName is downloaded and ready to install.", true)
+                    CheckResult("Verified Odin $targetName is downloaded and ready to install.", true)
                 }
             } catch (error: Exception) {
                 CheckResult("Update check failed safely: " +
                     (error.message ?: error.javaClass.simpleName))
             }
+            val state = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            state.edit()
+                .putString("updater_status", result.message)
+                .putString("updater_phase", if (result.updateReady) "DOWNLOADED_AND_VERIFIED" else
+                    if (result.message.contains("up to date", true)) "UP_TO_DATE" else
+                        if (result.message.startsWith("Update check failed")) "CHECK_FAILED" else
+                            state.getString("updater_phase", "IDLE"))
+                .apply()
             callback(result)
         }.start()
     }
@@ -118,7 +126,7 @@ object UpdateManager {
                 Uri.parse("package:${activity.packageName}")
             )
             activity.startActivity(permissionIntent)
-            return "Allow HERMES to install updates from this source, then return and tap Install update."
+            return "Allow Odin to install apps from this source, then return and tap Update Odin again."
         }
 
         return try {
@@ -154,7 +162,7 @@ object UpdateManager {
             } finally {
                 session.close()
             }
-            "Android's installer is opening. Confirm the update there; HERMES will verify the new version when it starts again."
+            "Android's installer is opening. Confirm the update there; Odin will verify the new version when it starts again."
         } catch (error: Exception) {
             prefs.edit().putString("updater_phase", "INSTALL_STAGING_FAILED").apply()
             "Could not start installation: ${error.message ?: error.javaClass.simpleName}"
@@ -169,7 +177,7 @@ object UpdateManager {
         val targetCode = prefs.getLong("updater_target_version_code", -1L)
         val targetName = prefs.getString("updater_target_version_name", "").orEmpty()
 
-        if (phase == "INSTALL_CONFIRMATION_PENDING" && targetCode > 0L) {
+        if ((phase == "INSTALL_CONFIRMATION_PENDING" || phase == "INSTALL_SUCCESS_RESTARTING") &&\n            targetCode > 0L) {
             if (currentCode >= targetCode) {
                 val pendingAction = prefs.getString("pending_action_id", null)
                 prefs.edit()
@@ -177,7 +185,7 @@ object UpdateManager {
                     .putLong("updater_completed_time", System.currentTimeMillis())
                     .putBoolean("updater_resume_state_preserved", true)
                     .apply()
-                return "Update verified: HERMES $targetName is running. Saved HERMES state remains in app storage." +
+                return "Update verified: Odin $targetName is running. Saved Odin state remains in app storage." +
                     if (pendingAction != null) " A pending action ($pendingAction) was preserved for recovery." else
                     " The existing ChatGPT conversation is separate and remains open."
             }
