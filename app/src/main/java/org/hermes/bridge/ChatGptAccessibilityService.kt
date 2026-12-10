@@ -439,6 +439,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recordEvent(verifiedAt, "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
                 "id=" + requestId + " tool=" + tool + " composer_empty=true result_visible_in_chat=true" +
                     " detection_to_verified_ms=" + latency)
+            if (tool == "UPDATE_SELF" && prefs.getBoolean("updater_install_after_report", false)) {
+                prefs.edit().putBoolean("updater_install_after_report", false).apply()
+                val installStatus = UpdateManager.installDownloadedUpdate(applicationContext)
+                prefs.edit().putString("updater_status",
+                    prefs.getString("updater_status", "").orEmpty() + "\\n" + installStatus).apply()
+                recordEvent(System.currentTimeMillis(), "UPDATER_INSTALL_AFTER_REPORT", CHATGPT_PACKAGE,
+                    "id=" + requestId + " installer_started=" + installStatus.startsWith("Android's installer"))
+            }
         } else if (submittedAt > 0L && System.currentTimeMillis() - submittedAt > 10000L) {
             rememberProcessedAction(requestId)
             prefs.edit().remove("pending_action_id")
@@ -492,6 +500,88 @@ class ChatGptAccessibilityService : AccessibilityService() {
         return ("ODIN_RESULT id=" + requestId + " tool=DIAGNOSTICS\n" + report).take(10000)
     }
 
+
+    // Deliver updater status through the guarded composer/send pipeline.
+    // Installation is deferred until the status message is verified as sent.
+    private fun queueUpdaterResult(requestId: String, result: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_id", null) != null) {
+            prefs.edit().putString("updater_status_delivery", "WAITING_FOR_EXISTING_ACTION").apply()
+            recordEvent(System.currentTimeMillis(), "UPDATER_RESULT_WAITING", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=ANOTHER_ACTION_PENDING")
+            return
+        }
+        if (prefs.getBoolean("context_handoff_pending", false)) {
+            prefs.edit()
+                .putString("pending_action_id", requestId)
+                .putString("pending_action_result", result)
+                .putString("pending_action_tool", "UPDATE_SELF")
+                .putString("pending_action_stage", "WAITING_NEW_CHAT")
+                .putString("updater_status_delivery", "WAITING_NEW_CHAT")
+                .apply()
+            return
+        }
+        val root = rootInActiveWindow
+        if (root == null || root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root?.recycle()
+            prefs.edit().putString("updater_status_delivery", "WAITING_FOR_CHATGPT_ROOT").apply()
+            recordEvent(System.currentTimeMillis(), "UPDATER_RESULT_WAITING", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=CHATGPT_ROOT_UNAVAILABLE")
+            return
+        }
+        val composer = findNode(root) { it.isEditable }
+        if (composer == null) {
+            prefs.edit().putString("updater_status_delivery", "WAITING_FOR_COMPOSER").apply()
+            recordEvent(System.currentTimeMillis(), "UPDATER_RESULT_WAITING", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=COMPOSER_NOT_FOUND")
+            return
+        }
+        val draft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
+        if (draft.isNotBlank()) {
+            prefs.edit().putString("updater_status_delivery", "BLOCKED_COMPOSER_NOT_EMPTY").apply()
+            recordEvent(System.currentTimeMillis(), "UPDATER_RESULT_BLOCKED", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=COMPOSER_NOT_EMPTY")
+            return
+        }
+        prefs.edit()
+            .putString("pending_action_id", requestId)
+            .putString("pending_action_result", result)
+            .putString("pending_action_tool", "UPDATE_SELF")
+            .putString("pending_action_stage", "SETTING_DRAFT")
+            .putLong("pending_action_detected_time", System.currentTimeMillis())
+            .apply()
+        val freshRoot = rootInActiveWindow
+        if (freshRoot == null || freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
+            freshRoot?.recycle()
+            clearPendingAction()
+            return
+        }
+        val freshComposer = findNode(freshRoot) { it.isEditable }
+        if (freshComposer == null) {
+            clearPendingAction()
+            return
+        }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
+        }
+        val inserted = try { freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }
+            finally { freshComposer.recycle() }
+        if (!inserted) {
+            clearPendingAction()
+            prefs.edit().putString("updater_status_delivery", "INSERT_FAILED").apply()
+            recordEvent(System.currentTimeMillis(), "UPDATER_RESULT_BLOCKED", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=SET_TEXT_FAILED")
+            return
+        }
+        prefs.edit()
+            .putString("pending_action_stage", "DRAFT_SET")
+            .putString("updater_status_delivery", "DRAFT_SET")
+            .apply()
+        recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
+            "id=" + requestId + " tool=UPDATE_SELF")
+        schedulePendingSend(350L)
+    }
+
     private fun processHermesAction(captured: String) {
         val match = Regex("(?:HERMES|ODIN)_ACTION: (DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
             .find(captured) ?: return
@@ -513,21 +603,26 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 "id=" + requestId + " source=explicit_chat_action")
             UpdateManager.checkForUpdate(applicationContext) { result ->
                 val latest = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                val phase = if (result.updateReady) "DOWNLOADED_AND_VERIFIED" else
+                    if (result.message.contains("up to date", true)) "UP_TO_DATE" else "CHECK_FAILED"
+                val response = buildString {
+                    append("ODIN_RESULT id=").append(requestId).append(" tool=UPDATE_SELF\\n")
+                    append("Check status: ").append(phase).append('\\n')
+                    append(result.message)
+                    if (result.updateReady) {
+                        append("\\nInstallation: Odin will open Android's installer after this status is sent. ")
+                        append("You must confirm installation in Android.")
+                    }
+                }
                 latest.edit()
                     .putString("updater_status", result.message)
-                    .putString("updater_phase", if (result.updateReady) "DOWNLOADED_AND_VERIFIED" else
-                        if (result.message.contains("up to date", true)) "UP_TO_DATE" else "CHECK_FAILED")
+                    .putString("updater_phase", phase)
                     .putLong("updater_last_check_time", System.currentTimeMillis())
+                    .putBoolean("updater_install_after_report", result.updateReady)
                     .apply()
-                val installStatus = if (result.updateReady) {
-                    UpdateManager.installDownloadedUpdate(applicationContext)
-                } else ""
-                if (installStatus.isNotBlank()) {
-                    latest.edit().putString("updater_status", result.message + "\n" + installStatus).apply()
-                }
+                mainHandler.post { queueUpdaterResult(requestId, response) }
                 recordEvent(System.currentTimeMillis(), "UPDATER_CHECK_FINISHED", CHATGPT_PACKAGE,
-                    "id=" + requestId + " update_ready=" + result.updateReady +
-                        " install_started=" + installStatus.startsWith("Android's installer"))
+                    "id=" + requestId + " update_ready=" + result.updateReady + " response_queued=true")
             }
             rememberProcessedAction(requestId)
             return
