@@ -20,6 +20,7 @@ class MainActivity : Activity() {
     private lateinit var metadata: TextView
     private lateinit var captured: TextView
     private lateinit var nodeReport: TextView
+    private lateinit var eventHistory: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -32,6 +33,7 @@ class MainActivity : Activity() {
             metadata.text = prefs.getString("latest_meta", "No diagnostic event captured yet.")
             captured.text = prefs.getString("latest_text", "No ChatGPT text captured yet.")
             nodeReport.text = prefs.getString("latest_nodes", "No node details captured yet.")
+            eventHistory.text = prefs.getString("event_history", "No accessibility events recorded yet.")
             handler.postDelayed(this, 1000)
         }
     }
@@ -43,7 +45,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge Diagnostic 0.2.1"
+            text = "HERMES Bridge Diagnostic 0.2.2"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -70,6 +72,9 @@ class MainActivity : Activity() {
                     appendLine()
                     appendLine("=== Accessibility node details ===")
                     appendLine(nodeReport.text)
+            appendLine()
+            appendLine("=== Recent accessibility event history (last 40) ===")
+            appendLine(eventHistory.text)
                 }
                 val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
                 clipboard.setPrimaryClip(ClipData.newPlainText("HERMES diagnostic logs", log))
@@ -83,6 +88,7 @@ class MainActivity : Activity() {
                 metadata.text = "No diagnostic event captured yet."
                 captured.text = "No ChatGPT text captured yet."
                 nodeReport.text = "No node details captured yet."
+                eventHistory.text = "No accessibility events recorded yet."
             }
         }
         val metaTitle = sectionTitle("Latest capture diagnostics")
@@ -91,6 +97,7 @@ class MainActivity : Activity() {
         captured = bodyText()
         val nodesTitle = sectionTitle("Accessibility node details")
         nodeReport = bodyText()
+        eventHistory = bodyText()
 
         layout.addView(title)
         layout.addView(status)
@@ -104,6 +111,8 @@ class MainActivity : Activity() {
         layout.addView(captured)
         layout.addView(nodesTitle)
         layout.addView(nodeReport)
+        layout.addView(sectionTitle("Recent accessibility event history (last 40)"))
+        layout.addView(eventHistory)
 
         val scroll = ScrollView(this).apply { addView(layout) }
         setContentView(scroll)
