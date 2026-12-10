@@ -13,13 +13,20 @@ import java.util.Locale
 
 class ChatGptAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.packageName?.toString() != CHATGPT_PACKAGE) return
+        if (event == null) return
+        val eventPackage = event.packageName?.toString().orEmpty()
+        val eventTime = System.currentTimeMillis()
+        if (eventPackage != CHATGPT_PACKAGE) {
+            recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "IGNORED_NON_CHATGPT_EVENT")
+            return
+        }
 
         // Re-check the active window: delayed callbacks must not capture another app.
         val root = rootInActiveWindow ?: return
         val rootPackage = root.packageName?.toString().orEmpty()
         if (rootPackage != CHATGPT_PACKAGE) {
             root.recycle()
+            recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "REJECTED_ROOT_NOT_CHATGPT: " + rootPackage)
             return
         }
 
@@ -105,6 +112,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Captured characters: ").append(captured.length)
         }
 
+        recordEvent(timestamp, eventTypeName(event.eventType), eventPackage, "CAPTURED root=" + rootPackage + " nodes=" + visited + " editable=" + editableNodes)
         if (captured.isNotBlank()) {
             getSharedPreferences("diagnostic", MODE_PRIVATE).edit()
                 .putString("latest_text", captured)
@@ -115,7 +123,19 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
     }
 
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        recordEvent(System.currentTimeMillis(), "SERVICE_INTERRUPTED", "", "SERVICE_INTERRUPTED")
+    }
+
+    private fun recordEvent(time: Long, type: String, eventPackage: String, result: String) {
+        val prefs = getSharedPreferences("diagnostic", MODE_PRIVATE)
+        val old = prefs.getString("event_history", "").orEmpty()
+        val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(time))
+        val entry = stamp + " | " + type + " | package=" + eventPackage + " | " + result
+        val entries = (old.lines().filter { it.isNotBlank() } + entry).takeLast(40)
+        prefs.edit().putString("event_history", entries.joinToString("\n"))
+            .putLong("last_service_event_time", time).apply()
+    }
 
     private fun eventTypeName(type: Int): String = when (type) {
         AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "WINDOW_STATE_CHANGED"
