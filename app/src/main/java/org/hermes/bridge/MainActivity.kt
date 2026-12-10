@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
@@ -15,7 +14,9 @@ import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
+    private lateinit var metadata: TextView
     private lateinit var captured: TextView
+    private lateinit var nodeReport: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val refresh = object : Runnable {
         override fun run() {
@@ -25,7 +26,9 @@ class MainActivity : Activity() {
             } else {
                 "Accessibility service: OFF"
             }
+            metadata.text = prefs.getString("latest_meta", "No diagnostic event captured yet.")
             captured.text = prefs.getString("latest_text", "No ChatGPT text captured yet.")
+            nodeReport.text = prefs.getString("latest_nodes", "No node details captured yet.")
             handler.postDelayed(this, 1000)
         }
     }
@@ -37,46 +40,60 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge Diagnostic 0.1.0"
+            text = "HERMES Bridge Diagnostic 0.2.0"
             textSize = 22f
         }
-        status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 18) }
+        status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "Milestone 1 checks whether Android exposes visible ChatGPT text. This build is READ-ONLY: it cannot click, type, send messages, or execute commands. Captured text stays in this app's local preferences."
+            text = "READ-ONLY diagnostic. It cannot click, type, send messages, or execute commands. Captures stay in this app's local preferences. Node flags are clues, not guaranteed labels for message text or interface controls."
             textSize = 14f
+            setPadding(0, 0, 0, 12)
         }
         val settings = Button(this).apply {
             text = "Open Accessibility Settings"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
         val clear = Button(this).apply {
-            text = "Clear captured text"
+            text = "Clear captured text and diagnostics"
             setOnClickListener {
-                getSharedPreferences("diagnostic", MODE_PRIVATE).edit().remove("latest_text").apply()
+                getSharedPreferences("diagnostic", MODE_PRIVATE).edit().clear().apply()
+                metadata.text = "No diagnostic event captured yet."
                 captured.text = "No ChatGPT text captured yet."
+                nodeReport.text = "No node details captured yet."
             }
         }
-        val capturedTitle = TextView(this).apply {
-            text = "Latest visible ChatGPT text:"
-            textSize = 17f
-            setPadding(0, 20, 0, 8)
-        }
-        captured = TextView(this).apply {
-            textSize = 14f
-            setTextIsSelectable(true)
-            text = "No ChatGPT text captured yet."
-        }
+        val metaTitle = sectionTitle("Latest capture diagnostics")
+        metadata = bodyText()
+        val textTitle = sectionTitle("Extracted visible text")
+        captured = bodyText()
+        val nodesTitle = sectionTitle("Accessibility node details")
+        nodeReport = bodyText()
+
         layout.addView(title)
         layout.addView(status)
         layout.addView(explain)
         layout.addView(settings)
         layout.addView(clear)
-        layout.addView(capturedTitle)
-        val scroll = ScrollView(this).apply { addView(captured) }
-        layout.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-        setContentView(layout)
+        layout.addView(metaTitle)
+        layout.addView(metadata)
+        layout.addView(textTitle)
+        layout.addView(captured)
+        layout.addView(nodesTitle)
+        layout.addView(nodeReport)
+
+        val scroll = ScrollView(this).apply { addView(layout) }
+        setContentView(scroll)
+    }
+
+    private fun sectionTitle(value: String) = TextView(this).apply {
+        text = value
+        textSize = 17f
+        setPadding(0, 20, 0, 8)
+    }
+
+    private fun bodyText() = TextView(this).apply {
+        textSize = 13f
+        setTextIsSelectable(true)
     }
 
     override fun onResume() {
