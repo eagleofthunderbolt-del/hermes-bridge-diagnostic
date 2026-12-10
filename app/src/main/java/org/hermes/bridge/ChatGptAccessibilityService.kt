@@ -409,6 +409,18 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("No active root: ").append(prefs.getInt("no_active_root_count", 0)).append('\n')
             append("Rejected non-ChatGPT roots: ").append(prefs.getInt("rejected_root_count", 0)).append('\n')
             append("Capture payload storage bytes (size only): ").append(payloadBytes).append('\n')
+            append("Pending action id: ").append(prefs.getString("pending_action_id", "none")).append('\n')
+            append("Pending action tool: ").append(prefs.getString("pending_action_tool", "none")).append('\n')
+            append("Pending action stage: ").append(prefs.getString("pending_action_stage", "none")).append('\n')
+            append("Pending action age ms: ").append(
+                if (prefs.getLong("pending_action_detected_time", 0L) > 0L)
+                    System.currentTimeMillis() - prefs.getLong("pending_action_detected_time", 0L) else -1L
+            ).append('\n')
+            append("Last send attempt age ms: ").append(
+                if (prefs.getLong("pending_action_last_attempt", 0L) > 0L)
+                    System.currentTimeMillis() - prefs.getLong("pending_action_last_attempt", 0L) else -1L
+            ).append('\n')
+            append("Send callback currently queued: ").append(pendingSendRunnable != null).append('\n')
             append("Recent action history (no captured conversation text):\n")
             append(actionHistory.ifBlank { "(empty)" })
         }
@@ -658,6 +670,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (scheduledPendingSendId == id && pendingSendRunnable != null) return
         pendingSendRunnable?.let(mainHandler::removeCallbacks)
         scheduledPendingSendId = id
+        recordEvent(System.currentTimeMillis(), "ACTION_SEND_SCHEDULED", CHATGPT_PACKAGE,
+            "id=" + id + " delay_ms=" + delayMs)
 
         lateinit var task: Runnable
         task = Runnable {
@@ -668,7 +682,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (!prefs.getBoolean(KEY_MONITORING_PAUSED, false) &&
                 prefs.getString("pending_action_id", null) == id &&
                 prefs.getString("pending_action_stage", "DRAFT_SET") == "DRAFT_SET") {
+                recordEvent(System.currentTimeMillis(), "ACTION_SEND_CALLBACK_STARTED", CHATGPT_PACKAGE,
+                    "id=" + id)
                 attemptPendingSend(id, result)
+            } else {
+                recordEvent(System.currentTimeMillis(), "ACTION_SEND_CALLBACK_SKIPPED", CHATGPT_PACKAGE,
+                    "id=" + id + " reason=STATE_CHANGED_OR_PAUSED")
             }
         }
         pendingSendRunnable = task
@@ -687,8 +706,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (prefs.getString("pending_action_id", null) != id ||
             prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("pending_action_last_attempt", 0L) < 750L) return
+        if (now - prefs.getLong("pending_action_last_attempt", 0L) < 750L) {
+            recordEvent(now, "ACTION_SEND_ATTEMPT_SKIPPED", CHATGPT_PACKAGE,
+                "id=" + id + " reason=THROTTLED")
+            return
+        }
         prefs.edit().putLong("pending_action_last_attempt", now).apply()
+        recordEvent(now, "ACTION_SEND_ATTEMPT_STARTED", CHATGPT_PACKAGE,
+            "id=" + id + " stage=" + prefs.getString("pending_action_stage", "unknown"))
 
         if (isAssistantGenerating()) {
             deferPendingSend(id, "ASSISTANT_STILL_GENERATING")
@@ -797,6 +822,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         val gesture = if (!click) dispatchTap(selected.second) else false
         val submitted = click || gesture
+        recordEvent(System.currentTimeMillis(), "ACTION_SEND_CLICK_RESULT", CHATGPT_PACKAGE,
+            "id=" + id + " accessibility_click=" + click + " gesture_dispatched=" + gesture +
+                " submitted=" + submitted + " candidate_count=" + candidates.size)
         if (!submitted) {
             prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
             deferPendingSend(id, "CLICK_AND_GESTURE_REJECTED candidates=" + candidates.size)
