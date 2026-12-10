@@ -245,12 +245,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 }
             }
         }
-        verifyPendingAction(captured)
-        recoverPendingDraft(350L)
-
-        // Save a detected action while the context-limit transition is underway, then
-        // restore its result only after the new conversation is visibly ready.
+        // Process context/action state before draft recovery or send verification.
+        // This prevents a saved result from being pasted into the exhausted chat.
         processHermesAction(captured)
+        val handoffBarrierActive = prefs.getBoolean("context_handoff_pending", false)
+        if (!handoffBarrierActive) {
+            verifyPendingAction(captured)
+            recoverPendingDraft(350L)
+        }
         resumePendingContextHandoff(captured)
         schedulePendingSend(350L)
     }
@@ -400,10 +402,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putBoolean("context_continue_clicked", false).apply()
             return
         }
-        // The phrase may occur in ordinary conversation history. Establish a
-        // no-write barrier only after an exact visible UI label was found; clicking
-        // still requires the exact clickable control below.
-        if (!phraseVisible) return
+        // Text quoted in conversation history is not a navigation trigger.
+        // Require the exact visible clickable control before creating a handoff.
+        val selected = button
+        if (selected == null) {
+            if (phraseVisible) {
+                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
+                    CHATGPT_PACKAGE, "exact_label_visible=true no_clickable_control_found=true")
+            }
+            return
+        }
         if (!prefs.getBoolean("context_handoff_pending", false)) {
             val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
                 .find(captured)?.groupValues?.get(1)
@@ -416,12 +424,40 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 .putBoolean("context_handoff_action_clicked", false)
                 .remove("context_handoff_click_time")
                 .apply()
-        }
-        val selected = button
-        if (selected == null) {
-            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
-                CHATGPT_PACKAGE, "exact_button_text_visible=true handoff_barrier_active=true")
-            return
+            // If the old conversation already contains this exact unsent result,
+            // hold it for the new chat and cancel the queued send.
+            val pendingId = prefs.getString("pending_action_id", null)
+            val pendingResult = prefs.getString("pending_action_result", null)
+            if (pendingId != null && !pendingResult.isNullOrBlank() &&
+                prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
+                pendingSendRunnable?.let(mainHandler::removeCallbacks)
+                pendingSendRunnable = null
+                scheduledPendingSendId = null
+                val activeRoot = rootInActiveWindow
+                if (activeRoot != null && activeRoot.packageName?.toString() == CHATGPT_PACKAGE) {
+                    val composer = findNode(activeRoot) { it.isEditable }
+                    if (composer != null) {
+                        val draft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
+                        if (draft.filterNot { it.isWhitespace() } ==
+                            pendingResult.filterNot { it.isWhitespace() }) {
+                            val clearRoot = rootInActiveWindow
+                            if (clearRoot != null && clearRoot.packageName?.toString() == CHATGPT_PACKAGE) {
+                                val clearComposer = findNode(clearRoot) { it.isEditable }
+                                if (clearComposer != null) {
+                                    val args = Bundle().apply {
+                                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+                                    }
+                                    try { clearComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }
+                                    finally { clearComposer.recycle() }
+                                }
+                            } else clearRoot?.recycle()
+                        }
+                    }
+                } else activeRoot?.recycle()
+                prefs.edit().putString("pending_action_stage", "WAITING_NEW_CHAT").apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_RESULT_HELD_FOR_CONTEXT_HANDOFF",
+                    CHATGPT_PACKAGE, "id=" + pendingId + " old_chat_send_cancelled=true")
+            }
         }
         // If the exact control remains visible after a successful click, the
         // navigation did not complete. Retry after a short cooldown instead of
@@ -468,7 +504,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         repeat(maxDepth) {
             val currentLabel = ((current.text?.toString() ?: "") + " " +
                 (current.contentDescription?.toString() ?: "")).trim().lowercase(Locale.ROOT)
-            val labelMatches = expectedLabel == null || currentLabel == expectedLabel
+            val labelMatches = expectedLabel == null || currentLabel.contains(expectedLabel)
             val clickable = current.isClickable && current.isVisibleToUser && labelMatches &&
                 current.packageName?.toString() == CHATGPT_PACKAGE
             if (clickable) return current
