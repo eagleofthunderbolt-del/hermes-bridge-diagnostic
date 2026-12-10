@@ -340,7 +340,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // immediately clickable. Action results must never fall back into the old chat.
         if (!prefs.getBoolean("context_handoff_pending", false)) {
             val oldConversationSnapshot = prefs.getString("latest_text", "").orEmpty().takeLast(9000)
-            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\\\s+id=([A-Za-z0-9_-]{1,64})")
+            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
                 .find(oldConversationSnapshot)?.groupValues?.get(1).orEmpty()
             prefs.edit()
                 .putString("context_handoff_snapshot", oldConversationSnapshot)
@@ -664,7 +664,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val oldActionId = prefs.getString("context_handoff_old_action_id", "").orEmpty()
         if (oldActionId.isNotBlank() &&
-            Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\\\s+id=" +
+            Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=" +
                 Regex.escape(oldActionId)).containsMatchIn(captured)) return
         if (captured.contains("continue in a new chat", ignoreCase = true)) return
 
