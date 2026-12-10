@@ -564,17 +564,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     "id=" + requestId + " installer_started=" + installStatus.startsWith("Android's installer"))
             }
         } else if (submittedAt > 0L && System.currentTimeMillis() - submittedAt > 10000L) {
+            val failedTool = prefs.getString("pending_action_tool", "unknown") ?: "unknown"
             rememberProcessedAction(requestId)
-            prefs.edit().remove("pending_action_id")
-                .remove("pending_action_result")
-                .remove("pending_action_submit_time")
-                .remove("pending_action_detected_time")
-            .putBoolean("context_handoff_pending", false)
-            .putBoolean("context_handoff_action_clicked", false)
-            .putBoolean("context_continue_clicked", false)
-            .remove("context_handoff_click_time").apply()
+            clearPendingAction()
             recordEvent(System.currentTimeMillis(), "ACTION_SEND_UNCONFIRMED", CHATGPT_PACKAGE,
-                "id=" + requestId + " composer_still_contains_result=" + (composerText == result))
+                "id=" + requestId + " tool=" + failedTool +
+                    " composer_still_contains_result=" + (composerText == result))
         }
     }
 
@@ -610,6 +605,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .lines().filter { it.isNotBlank() }.takeLast(40).joinToString("\n")
         val payloadBytes = listOf("latest_text", "latest_meta", "latest_nodes")
             .sumOf { key -> prefs.getString(key, "").orEmpty().toByteArray(Charsets.UTF_8).size }
+        val pendingId = prefs.getString("pending_action_id", null)
         val report = buildString {
             append("Odin diagnostics\n")
             append("Monitoring: ").append(if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) "PAUSED" else "RUNNING").append('\n')
@@ -622,15 +618,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("No active root: ").append(prefs.getInt("no_active_root_count", 0)).append('\n')
             append("Rejected non-ChatGPT roots: ").append(prefs.getInt("rejected_root_count", 0)).append('\n')
             append("Capture payload storage bytes (size only): ").append(payloadBytes).append('\n')
-            append("Pending action id: ").append(prefs.getString("pending_action_id", "none")).append('\n')
-            append("Pending action tool: ").append(prefs.getString("pending_action_tool", "none")).append('\n')
-            append("Pending action stage: ").append(prefs.getString("pending_action_stage", "none")).append('\n')
+            append("Pending action id: ").append(pendingId ?: "none").append('\n')
+            append("Pending action tool: ").append(if (pendingId != null) prefs.getString("pending_action_tool", "unknown") else "none").append('\n')
+            append("Pending action stage: ").append(if (pendingId != null) prefs.getString("pending_action_stage", "unknown") else "none").append('\n')
             append("Pending action age ms: ").append(
-                if (prefs.getLong("pending_action_detected_time", 0L) > 0L)
+                if (pendingId != null && prefs.getLong("pending_action_detected_time", 0L) > 0L)
                     System.currentTimeMillis() - prefs.getLong("pending_action_detected_time", 0L) else -1L
             ).append('\n')
             append("Last send attempt age ms: ").append(
-                if (prefs.getLong("pending_action_last_attempt", 0L) > 0L)
+                if (pendingId != null && prefs.getLong("pending_action_last_attempt", 0L) > 0L)
                     System.currentTimeMillis() - prefs.getLong("pending_action_last_attempt", 0L) else -1L
             ).append('\n')
             append("Send callback currently queued: ").append(pendingSendRunnable != null).append('\n')
@@ -1235,6 +1231,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .remove("pending_action_last_attempt")
             .remove("pending_action_detected_time")
             .putBoolean("context_handoff_pending", false)
+            .putBoolean("context_handoff_action_clicked", false)
             .putBoolean("context_continue_clicked", false)
             .remove("context_handoff_click_time").apply()
     }
