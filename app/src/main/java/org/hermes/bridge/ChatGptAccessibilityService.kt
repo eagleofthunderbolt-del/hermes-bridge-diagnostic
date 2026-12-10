@@ -463,7 +463,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val payloadBytes = listOf("latest_text", "latest_meta", "latest_nodes")
             .sumOf { key -> prefs.getString(key, "").orEmpty().toByteArray(Charsets.UTF_8).size }
         val report = buildString {
-            append("HERMES Bridge diagnostics\n")
+            append("Odin diagnostics\n")
             append("Monitoring: ").append(if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) "PAUSED" else "RUNNING").append('\n')
             append("Service enabled: ").append(isEnabled(this@ChatGptAccessibilityService)).append('\n')
             append("ChatGPT events: ").append(prefs.getInt("chatgpt_event_count", 0)).append('\n')
@@ -489,7 +489,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Recent action history (no captured conversation text):\n")
             append(actionHistory.ifBlank { "(empty)" })
         }
-        return ("HERMES_RESULT id=" + requestId + " tool=DIAGNOSTICS\n" + report).take(10000)
+        return ("ODIN_RESULT id=" + requestId + " tool=DIAGNOSTICS\n" + report).take(10000)
     }
 
     private fun processHermesAction(captured: String) {
@@ -561,7 +561,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // If ChatGPT has reached its context limit, do not write into the old
         // conversation. Persist the exact result and wait for the new-chat handoff.
         val result = when (tool) {
-            "DEVICE_TIME" -> "HERMES_RESULT id=" + requestId +
+            "DEVICE_TIME" -> "ODIN_RESULT id=" + requestId +
                 " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
             "DIAGNOSTICS" -> buildDiagnosticsResult(requestId)
             else -> return
