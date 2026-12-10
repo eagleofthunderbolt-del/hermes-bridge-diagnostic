@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -145,8 +146,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (captured.isNotBlank()) {
             val previousText = prefs.getString("latest_text", null)
             if (captured == previousText) {
-                incrementCounter("duplicate_capture_count")
-                recordEvent(timestamp, eventName, eventPackage, "DUPLICATE_CONTENT nodes=" + visited)
+                val duplicateCount = prefs.getInt("duplicate_capture_count", 0) + 1
+                prefs.edit().putInt("duplicate_capture_count", duplicateCount).apply()
+                if (duplicateCount == 1 || duplicateCount % 25 == 0) {
+                    recordEvent(timestamp, eventName, eventPackage,
+                        "DUPLICATE_CONTENT total=" + duplicateCount + " nodes=" + visited)
+                }
             } else {
                 prefs.edit()
                     .putString("latest_text", captured)
@@ -252,24 +257,31 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 return@postDelayed
             }
 
-            val sendButton = findNode(rootInActiveWindow ?: run {
-                finishPending()
-                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
-                    "id=" + requestId + " reason=ACTIVE_ROOT_MISSING")
-                return@postDelayed
-            }) { node ->
+            val sendRoot = rootInActiveWindow
+            val sendButton = if (sendRoot == null) null else findNode(sendRoot) { node ->
                 val label = (node.contentDescription?.toString() ?: node.text?.toString())
                     ?.trim()?.lowercase(Locale.ROOT).orEmpty()
                 node.isClickable && label in setOf("send", "send message", "send prompt")
             }
-            val sent = try {
+            var submitted = try {
                 sendButton?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             } finally {
                 sendButton?.recycle()
             }
+            if (!submitted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val imeRoot = rootInActiveWindow
+                val imeComposer = if (imeRoot == null) null else findNode(imeRoot) { it.isEditable }
+                submitted = try {
+                    imeComposer?.performAction(
+                        AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id
+                    ) == true
+                } finally {
+                    imeComposer?.recycle()
+                }
+            }
             finishPending()
             recordEvent(System.currentTimeMillis(),
-                if (sent) "ACTION_SENT" else "ACTION_DRAFT_ONLY",
+                if (submitted) "ACTION_SUBMIT_TRIGGERED" else "ACTION_DRAFT_ONLY",
                 CHATGPT_PACKAGE, "id=" + requestId + " tool=DEVICE_TIME")
         }, 500L)
     }
