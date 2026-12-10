@@ -4,7 +4,7 @@ HERMES is an experimental Android bridge intended to connect the user's existing
 
 The target multi-model architecture is documented in [docs/architecture-multimodel.md](docs/architecture-multimodel.md). It adds independent chatbot reviewers (for example Claude, Gemini and Grok) behind provider adapters. Reviewer models critique proposals but never authorize or execute Android actions. The deterministic Security Engine remains the only authorization boundary.
 
-## Current source version: 0.5.5
+## Current source version: 0.5.6
 
 The current app is an experimental prototype. It:
 - Watches accessibility events from the ChatGPT Android package.
@@ -15,7 +15,7 @@ The current app is an experimental prototype. It:
 - Records a pending submission and attempts to verify that the composer is empty and the exact result appears in the conversation.
 - Attempts to activate ChatGPT's exact **Continue in a new chat** context-limit option.
 
-A successful build is not proof that the app works on physical hardware. DEVICE_TIME execution and same-conversation result insertion have been observed on the target Samsung tablet. Automatic submission has also occurred in tests, but timing and delivery confirmation remain under active validation. Context-limit continuation is not yet verified.
+A successful build is not proof that the app works on physical hardware. DEVICE_TIME execution and same-conversation result insertion have been observed on the target Samsung tablet. Automatic submission has also occurred in tests. The latest code change bounds delayed-send scheduling to one callback per pending action and cancels queued work when the accessibility service is destroyed. Timing and delivery confirmation remain under active validation. Context-limit continuation is not yet verified.
 
 ## Not implemented yet
 
