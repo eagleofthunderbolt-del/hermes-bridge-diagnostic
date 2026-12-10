@@ -40,7 +40,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge Diagnostic 0.3.1"
+            text = "HERMES Bridge Diagnostic 0.3.2"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -154,7 +154,8 @@ class MainActivity : Activity() {
             appendLine("Last non-ChatGPT event: ").append(formatTime(lastOther))
             appendLine("ChatGPT events: ").append(prefs.getInt("chatgpt_event_count", 0))
             appendLine("Other-app events: ").append(prefs.getInt("other_event_count", 0))
-            appendLine("Successful text captures: ").append(prefs.getInt("capture_count", 0))
+            appendLine("Unique text captures: ").append(prefs.getInt("capture_count", 0))
+            appendLine("Duplicate text captures skipped: ").append(prefs.getInt("duplicate_capture_count", 0))
             appendLine("ChatGPT events with no active root: ").append(prefs.getInt("no_active_root_count", 0))
             append("ChatGPT events rejected because root was another package: ")
                 .append(prefs.getInt("rejected_root_count", 0))
@@ -168,7 +169,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge Diagnostic 0.3.1")
+            appendLine("HERMES Bridge Diagnostic 0.3.2")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
