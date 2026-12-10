@@ -185,10 +185,62 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
 
+    // Detect ChatGPT's visible stop-generation control. This prevents HERMES from
+    // submitting an action or switching conversations while the assistant is still
+    // composing its answer. A promotional banner is deliberately not a generation
+    // or context-limit signal.
+    private fun isAssistantGenerating(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return false
+        }
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var generating = false
+        while (queue.isNotEmpty() && !generating) {
+            val node = queue.removeFirst()
+            if (node.packageName?.toString() == CHATGPT_PACKAGE) {
+                val label = ((node.text?.toString() ?: "") + " " +
+                    (node.contentDescription?.toString() ?: "")).trim().lowercase(Locale.ROOT)
+                val viewId = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
+                val stopLabel = label in setOf(
+                    "stop", "stop generating", "stop streaming", "stop response",
+                    "stop answering", "cancel response"
+                )
+                val stopId = viewId.contains("stop") &&
+                    (viewId.contains("generat") || viewId.contains("stream") ||
+                        viewId.contains("response") || viewId.contains("message"))
+                if (node.isVisibleToUser && node.isClickable && (stopLabel || stopId)) {
+                    generating = true
+                }
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i)
+                    if (child != null) {
+                        if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
+                        else child.recycle()
+                    }
+                }
+            }
+            node.recycle()
+        }
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
+        return generating
+    }
+
     // Click only ChatGPT's exact context-limit action. This is intentionally not
     // a generic dialog/button clicker: unrelated prompts and buttons are ignored.
     private fun processContextLimitContinuation() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (isAssistantGenerating()) {
+            if (!prefs.getBoolean("context_limit_waiting_generation_logged", false)) {
+                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
+                    CHATGPT_PACKAGE, "reason=ASSISTANT_STILL_GENERATING")
+                prefs.edit().putBoolean("context_limit_waiting_generation_logged", true).apply()
+            }
+            return
+        }
+        prefs.edit().putBoolean("context_limit_waiting_generation_logged", false).apply()
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
             root.recycle()
@@ -348,6 +400,18 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.getString("pending_action_id", null) == requestId
         ) return
 
+        // The action marker can become visible before ChatGPT finishes streaming.
+        // Leave it unconsumed; later accessibility events will retry after Stop disappears.
+        if (isAssistantGenerating()) {
+            if (prefs.getString("last_action_waiting_generation_id", null) != requestId) {
+                prefs.edit().putString("last_action_waiting_generation_id", requestId).apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_WAITING_FOR_ASSISTANT_COMPLETE",
+                    CHATGPT_PACKAGE, "id=" + requestId + " reason=ASSISTANT_STILL_GENERATING")
+            }
+            return
+        }
+        prefs.edit().remove("last_action_waiting_generation_id").apply()
+
         // Record the first moment this action becomes visible to Accessibility.
         // This is the practical start point for latency measurement; it may be
         // slightly later than the assistant's message-emission time.
@@ -444,6 +508,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val result = prefs.getString("pending_action_result", null) ?: return
         val clickedAt = prefs.getLong("context_handoff_click_time", 0L)
         if (clickedAt <= 0L || System.currentTimeMillis() - clickedAt < 1200L) return
+        if (isAssistantGenerating()) {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_WAITING", CHATGPT_PACKAGE,
+                "id=" + id + " reason=NEW_CHAT_ASSISTANT_STILL_GENERATING")
+            return
+        }
 
         // The old conversation still exposes its action marker. Its disappearance,
         // together with a blank composer in ChatGPT, is our new-chat readiness gate.
@@ -534,6 +603,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun deferPendingSend(id: String, reason: String) {
+        recordEvent(System.currentTimeMillis(), "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
+            "id=" + id + " reason=" + reason)
+        // A missing/temporarily disabled Send control must not strand the saved draft.
+        // Retry conservatively; SEND_ATTEMPTED is still never replayed automatically.
+        schedulePendingSend(1800L)
+    }
+
     // Re-schedule a saved draft after a service reconnect or a fresh ChatGPT event.
     // SEND_ATTEMPTED is never replayed automatically, preventing duplicate messages.
     private fun schedulePendingSend(delayMs: Long) {
@@ -580,17 +657,19 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (now - prefs.getLong("pending_action_last_attempt", 0L) < 750L) return
         prefs.edit().putLong("pending_action_last_attempt", now).apply()
 
+        if (isAssistantGenerating()) {
+            deferPendingSend(id, "ASSISTANT_STILL_GENERATING")
+            return
+        }
         val root = rootInActiveWindow
         if (root == null || root.packageName?.toString() != CHATGPT_PACKAGE) {
             root?.recycle()
-            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
-                "id=$id reason=CHATGPT_ROOT_UNAVAILABLE")
+            deferPendingSend(id, "CHATGPT_ROOT_UNAVAILABLE")
             return
         }
         val composer = findNode(root) { it.isEditable }
         if (composer == null) {
-            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
-                "id=$id reason=COMPOSER_NOT_FOUND")
+            deferPendingSend(id, "COMPOSER_NOT_FOUND")
             return
         }
         val bounds = Rect()
@@ -605,8 +684,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val normalizedResult = result.filterNot { it.isWhitespace() }
         if (normalizedDraft != normalizedResult) {
             if (draft.isBlank()) {
-                recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
-                    "id=$id reason=COMPOSER_EMPTY_AWAITING_VERIFICATION")
+                deferPendingSend(id, "COMPOSER_EMPTY_AWAITING_VERIFICATION")
             } else {
                 rememberProcessedAction(id)
                 clearPendingAction()
@@ -619,12 +697,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val sendRoot = rootInActiveWindow
         if (sendRoot == null || sendRoot.packageName?.toString() != CHATGPT_PACKAGE) {
             sendRoot?.recycle()
-            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
-                "id=$id reason=SEND_ROOT_UNAVAILABLE")
+            deferPendingSend(id, "SEND_ROOT_UNAVAILABLE")
             return
         }
         val density = resources.displayMetrics.density
         val candidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+        var disabledSendControlVisible = false
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(sendRoot)
         while (queue.isNotEmpty()) {
@@ -636,13 +714,20 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     val label = (node.contentDescription?.toString() ?: node.text?.toString())
                         ?.trim()?.lowercase(Locale.ROOT).orEmpty()
                     val labelled = label in setOf("send", "send message", "send prompt")
+                    val promotional = label.contains("upgrade") || label.contains("try pro") ||
+                        label.contains("bring astra") || label.contains("full access")
+                    if (labelled && !node.isEnabled) disabledSendControlVisible = true
                     val w = b.width()
                     val h = b.height()
                     val iconLike = w in (20 * density).toInt()..(120 * density).toInt() &&
                         h in (20 * density).toInt()..(120 * density).toInt()
                     val nearComposer = b.centerY() in (bounds.top - bounds.height())..(bounds.bottom + bounds.height() * 2) &&
                         b.centerX() >= bounds.centerX() - bounds.width() / 2
-                    if (labelled || (iconLike && nearComposer)) candidates.add(Pair(node, b))
+                    // Never mistake a promotional CTA for the message Send control.
+                    // Disabled controls are not candidates and must not be tapped.
+                    if (!promotional && node.isEnabled && (labelled || (iconLike && nearComposer))) {
+                        candidates.add(Pair(node, b))
+                    }
                 }
                 for (i in 0 until node.childCount) {
                     val child = node.getChild(i)
@@ -664,8 +749,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 kotlin.math.abs(it.second.centerY() - bounds.centerY()) * 2
         }
         if (selected == null) {
-            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
-                "id=$id reason=NO_SEND_CONTROL composerBounds=" + bounds.flattenToString())
+            deferPendingSend(id, if (disabledSendControlVisible) "SEND_CONTROL_DISABLED" else
+                "NO_SEND_CONTROL composerBounds=" + bounds.flattenToString())
             return
         }
 
@@ -681,8 +766,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val submitted = click || gesture
         if (!submitted) {
             prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
-            recordEvent(System.currentTimeMillis(), "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
-                "id=$id reason=CLICK_AND_GESTURE_REJECTED candidates=" + candidates.size)
+            deferPendingSend(id, "CLICK_AND_GESTURE_REJECTED candidates=" + candidates.size)
         } else {
             prefs.edit().putLong("pending_action_submit_time", System.currentTimeMillis()).apply()
             recordEvent(System.currentTimeMillis(), "ACTION_SUBMIT_TRIGGERED_WAITING_VERIFY",
