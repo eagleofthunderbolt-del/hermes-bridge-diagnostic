@@ -23,6 +23,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var scheduledPendingSendId: String? = null
     private var pendingSendRunnable: Runnable? = null
+    private var heartbeatRunnable: Runnable? = null
+    private var contextHandoffRetryRunnable: Runnable? = null
     override fun onServiceConnected() {
         super.onServiceConnected()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -35,6 +37,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
             recoverPendingDraft(350L)
+            scheduleHeartbeatCheck()
+            scheduleContextHandoffRetry()
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                 schedulePendingSend(350L)
             }
@@ -257,6 +261,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recoverPendingDraft(350L)
         }
         resumePendingContextHandoff(captured)
+        scheduleContextHandoffRetry()
+        trySendHeartbeatIfDue()
         schedulePendingSend(350L)
     }
 
@@ -425,6 +431,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 ?: prefs.getString("pending_action_id", "").orEmpty()
             val snapshot = buildContextSnapshot(prefs)
             prefs.edit()
+                .putInt("context_handoff_retry_count", 0)
                 .putString("context_handoff_snapshot", snapshot)
                 .putString("context_handoff_old_action_id", oldActionId)
                 .putBoolean("context_handoff_pending", true)
@@ -555,6 +562,17 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recordEvent(verifiedAt, "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
                 "id=" + requestId + " tool=" + tool + " composer_empty=true result_visible_in_chat=true" +
                     " detection_to_verified_ms=" + latency)
+            if (tool == "HEARTBEAT") {
+                prefs.edit()
+                    .putLong("heartbeat_last_verified_time", verifiedAt)
+                    .putLong("heartbeat_next_due_time", verifiedAt + HEARTBEAT_INTERVAL_MS)
+                    .putBoolean("heartbeat_due", false)
+                    .remove("heartbeat_last_defer_reason")
+                    .apply()
+                recordEvent(verifiedAt, "HEARTBEAT_DELIVERY_VERIFIED", CHATGPT_PACKAGE,
+                    "id=" + requestId + " next_due=" + formatTimestamp(verifiedAt + HEARTBEAT_INTERVAL_MS))
+                scheduleHeartbeatCheck(HEARTBEAT_INTERVAL_MS)
+            }
             if (tool == "UPDATE_SELF" && prefs.getBoolean("updater_install_after_report", false)) {
                 prefs.edit().putBoolean("updater_install_after_report", false).apply()
                 val installStatus = UpdateManager.installDownloadedUpdate(applicationContext)
