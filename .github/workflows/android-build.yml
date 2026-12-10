@@ -1,4 +1,4 @@
-name: Android diagnostic APK
+name: Android diagnostic APK # build current main revision
 
 on:
   push:
