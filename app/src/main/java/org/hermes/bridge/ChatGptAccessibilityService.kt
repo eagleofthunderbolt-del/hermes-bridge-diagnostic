@@ -17,6 +17,10 @@ import java.util.Date
 import java.util.Locale
 
 class ChatGptAccessibilityService : AccessibilityService() {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var scheduledPendingSendId: String? = null
+    private var pendingSendRunnable: Runnable? = null
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -418,13 +422,34 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val result = prefs.getString("pending_action_result", null) ?: return
         val stage = prefs.getString("pending_action_stage", "DRAFT_SET")
         if (stage != "DRAFT_SET") return
-        Handler(Looper.getMainLooper()).postDelayed({
+
+        // Accessibility events arrive in bursts. Keep one queued send callback
+        // per pending action instead of stacking one callback per event.
+        if (scheduledPendingSendId == id && pendingSendRunnable != null) return
+        pendingSendRunnable?.let(mainHandler::removeCallbacks)
+        scheduledPendingSendId = id
+
+        lateinit var task: Runnable
+        task = Runnable {
+            if (pendingSendRunnable === task) {
+                pendingSendRunnable = null
+                scheduledPendingSendId = null
+            }
             if (!prefs.getBoolean(KEY_MONITORING_PAUSED, false) &&
                 prefs.getString("pending_action_id", null) == id &&
                 prefs.getString("pending_action_stage", "DRAFT_SET") == "DRAFT_SET") {
                 attemptPendingSend(id, result)
             }
-        }, delayMs)
+        }
+        pendingSendRunnable = task
+        mainHandler.postDelayed(task, delayMs)
+    }
+
+    override fun onDestroy() {
+        pendingSendRunnable?.let(mainHandler::removeCallbacks)
+        pendingSendRunnable = null
+        scheduledPendingSendId = null
+        super.onDestroy()
     }
 
     private fun attemptPendingSend(id: String, result: String) {
