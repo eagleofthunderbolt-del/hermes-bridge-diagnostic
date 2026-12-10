@@ -1374,17 +1374,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
             if (node.packageName?.toString() == CHATGPT_PACKAGE) {
-                val label = (node.contentDescription?.toString() ?: node.text?.toString())
-                    ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val label = (node.contentDescription?.toString().orEmpty() + " " +
+                    node.text?.toString().orEmpty()).trim().lowercase(Locale.ROOT)
                 val viewId = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
-                val labelled = label in setOf("send", "send message", "send prompt", "submit", "submit message") ||
+                val labelled = Regex("\\b(send|submit)(?:\\s+(?:message|prompt))?\\b").containsMatchIn(label) ||
                     ((viewId.contains("send") || viewId.contains("submit")) && !viewId.contains("resend"))
                 val promotional = label.contains("upgrade") || label.contains("try pro") ||
                     label.contains("bring astra") || label.contains("full access")
                 if (labelled && !promotional) {
-                    // Compose UIs often put the accessibility label on a child
-                    // while the clickable hit target is its parent container.
-                    val target = if (node.isClickable && node.isVisibleToUser) {
+                    // Keep the check simple: use the labeled control, or its clickable parent.
+                    val target = if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
                         AccessibilityNodeInfo.obtain(node)
                     } else {
                         findClickableAncestor(node, 4)
