@@ -143,12 +143,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val relevant = candidate.contains("ODIN_ACTION:", ignoreCase = true) ||
                 candidate.contains("HERMES_ACTION:", ignoreCase = true) ||
                 candidate.contains("[[ODIN_ACTION:", ignoreCase = true) ||
-                candidate.contains("continue in a new chat", ignoreCase = true) ||
+                candidate.equals("Continue in a new chat", ignoreCase = true) ||
                 (pendingResult.isNotBlank() && candidate.contains(pendingResult))
             if (relevant && seenRelevant.add(candidate) &&
                 relevantOutput.length < MAX_CHARS
             ) {
-                relevantOutput.append(candidate).append('\\n')
+                relevantOutput.append(candidate).append('\n')
             }
         }
 
@@ -182,14 +182,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val eventName = eventTypeName(eventType)
         // Store metadata only. No transcript text or full accessibility-node dump.
         val metadata = buildString {
-            append("Captured: ").append(formatTimestamp(timestamp)).append('\\n')
-            append("Event: ").append(eventName).append(" (").append(eventType).append(")\\n")
-            append("Event package: ").append(eventPackage).append('\\n')
-            append("Active root package: ").append(rootPackage).append('\\n')
-            append("Visited nodes: ").append(visited).append(" / ").append(MAX_NODES).append('\\n')
-            append("Nodes containing text/description: ").append(textNodes).append('\\n')
-            append("Clickable nodes: ").append(clickableNodes).append('\\n')
-            append("Editable nodes: ").append(editableNodes).append('\\n')
+            append("Captured: ").append(formatTimestamp(timestamp)).append('\n')
+            append("Event: ").append(eventName).append(" (").append(eventType).append(")\n")
+            append("Event package: ").append(eventPackage).append('\n')
+            append("Active root package: ").append(rootPackage).append('\n')
+            append("Visited nodes: ").append(visited).append(" / ").append(MAX_NODES).append('\n')
+            append("Nodes containing text/description: ").append(textNodes).append('\n')
+            append("Clickable nodes: ").append(clickableNodes).append('\n')
+            append("Editable nodes: ").append(editableNodes).append('\n')
             append("Relevant marker characters: ").append(captured.length)
         }
         if (captured.isNotBlank()) {
@@ -304,13 +304,13 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 val label = (node.text?.toString() ?: "") + " " +
                     (node.contentDescription?.toString() ?: "")
                 val normalized = label.trim().lowercase(Locale.ROOT)
-                if (normalized.contains("continue in a new chat")) {
+                if (normalized == "continue in a new chat") {
                     phraseVisible = true
                     if (node.isVisibleToUser) {
                         val target = if (node.isClickable) {
                             AccessibilityNodeInfo.obtain(node)
                         } else {
-                            findClickableAncestor(node, 5)
+                            findClickableAncestor(node, 5, "continue in a new chat")
                         }
                         if (target != null && target.isVisibleToUser) {
                             button = target
@@ -388,11 +388,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
     // Walk a short, bounded parent chain and return an owned copy of the clickable control.
     private fun findClickableAncestor(
         node: AccessibilityNodeInfo,
-        maxDepth: Int
+        maxDepth: Int,
+        expectedLabel: String? = null
     ): AccessibilityNodeInfo? {
         var current = node.parent ?: return null
         repeat(maxDepth) {
-            val clickable = current.isClickable && current.isVisibleToUser &&
+            val currentLabel = ((current.text?.toString() ?: "") + " " +
+                (current.contentDescription?.toString() ?: "")).trim().lowercase(Locale.ROOT)
+            val labelMatches = expectedLabel == null || currentLabel == expectedLabel
+            val clickable = current.isClickable && current.isVisibleToUser && labelMatches &&
                 current.packageName?.toString() == CHATGPT_PACKAGE
             if (clickable) return current
             val parent = current.parent
@@ -435,7 +439,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 prefs.edit().putBoolean("updater_install_after_report", false).apply()
                 val installStatus = UpdateManager.installDownloadedUpdate(applicationContext)
                 prefs.edit().putString("updater_status",
-                    prefs.getString("updater_status", "").orEmpty() + "\\n" + installStatus).apply()
+                    prefs.getString("updater_status", "").orEmpty() + "\n" + installStatus).apply()
                 recordEvent(System.currentTimeMillis(), "UPDATER_INSTALL_AFTER_REPORT", CHATGPT_PACKAGE,
                     "id=" + requestId + " installer_started=" + installStatus.startsWith("Android's installer"))
             }
