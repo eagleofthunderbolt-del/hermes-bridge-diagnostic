@@ -301,8 +301,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (composerText.isBlank() && captured.contains(result)) {
             rememberProcessedAction(requestId)
             clearPendingAction()
-            recordEvent(System.currentTimeMillis(), "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
-                "id=" + requestId + " tool=DEVICE_TIME composer_empty=true result_visible_in_chat=true")
+            val verifiedAt = System.currentTimeMillis()
+            val detectedAt = prefs.getLong("pending_action_detected_time", 0L)
+            val latency = if (detectedAt > 0L) verifiedAt - detectedAt else -1L
+            recordEvent(verifiedAt, "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
+                "id=" + requestId + " tool=DEVICE_TIME composer_empty=true result_visible_in_chat=true" +
+                    " detection_to_verified_ms=" + latency)
         } else if (submittedAt > 0L && System.currentTimeMillis() - submittedAt > 10000L) {
             rememberProcessedAction(requestId)
             prefs.edit().remove("pending_action_id")
@@ -323,6 +327,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (requestId in processed ||
             prefs.getString("pending_action_id", null) == requestId
         ) return
+
+        // Record the first moment this action becomes visible to Accessibility.
+        // This is the practical start point for latency measurement; it may be
+        // slightly later than the assistant's message-emission time.
+        val detectedAt = System.currentTimeMillis()
+        prefs.edit().putLong("pending_action_detected_time", detectedAt).apply()
+        recordEvent(detectedAt, "ACTION_DETECTED", CHATGPT_PACKAGE,
+            "id=" + requestId + " tool=DEVICE_TIME")
 
         val activeRootForComposer = rootInActiveWindow
         if (activeRootForComposer == null) {
@@ -575,7 +587,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .remove("pending_action_id").remove("pending_action_result")
             .remove("pending_action_stage").remove("pending_action_submit_time")
-            .remove("pending_action_last_attempt").apply()
+            .remove("pending_action_last_attempt")
+            .remove("pending_action_detected_time").apply()
     }
 
     private fun dispatchTap(bounds: Rect): Boolean {
