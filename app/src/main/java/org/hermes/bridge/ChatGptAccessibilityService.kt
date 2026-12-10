@@ -28,6 +28,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // Temporary safety pause: heartbeat traffic is disabled until explicitly
+        // re-enabled after delivery reliability has been validated.
+        prefs.edit().putBoolean("heartbeat_enabled", false).apply()
+        heartbeatRunnable?.let(mainHandler::removeCallbacks)
+        heartbeatRunnable = null
         // Privacy migration: older builds stored ordinary ChatGPT text and node dumps.
         // New builds retain only explicit Odin markers and bounded operational metadata.
         prefs.edit().remove("latest_text").remove("latest_nodes").apply()
@@ -37,7 +42,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
             recoverPendingDraft(350L)
-            scheduleHeartbeatCheck()
+            // Heartbeat scheduling intentionally disabled temporarily.
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                 schedulePendingSend(350L)
             }
@@ -528,7 +533,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val report = buildString {
             append("Odin diagnostics\n")
             append("Snapshot note: this report is assembled before its own message is delivered; its own delivery events appear in the next report.\n")
-            append("Heartbeat enabled: ").append(prefs.getBoolean("heartbeat_enabled", true)).append('\n')
+            append("Heartbeat enabled: ").append(prefs.getBoolean("heartbeat_enabled", false)).append('\n')
             append("Heartbeat due: ").append(prefs.getBoolean("heartbeat_due", false)).append('\n')
             append("Heartbeat last verified: ").append(
                 if (prefs.getLong("heartbeat_last_verified_time", 0L) > 0L)
@@ -1062,10 +1067,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
     private fun scheduleHeartbeatCheck(delayMs: Long? = null) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        if (!prefs.contains("heartbeat_enabled")) {
-            prefs.edit().putBoolean("heartbeat_enabled", true).apply()
-        }
-        if (!prefs.getBoolean("heartbeat_enabled", true)) return
+        if (!prefs.getBoolean("heartbeat_enabled", false)) return
         heartbeatRunnable?.let(mainHandler::removeCallbacks)
         val now = System.currentTimeMillis()
         var dueAt = prefs.getLong("heartbeat_next_due_time", 0L)
@@ -1098,7 +1100,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private fun trySendHeartbeatIfDue() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (prefs.getBoolean(KEY_MONITORING_PAUSED, false) ||
-            !prefs.getBoolean("heartbeat_enabled", true)) return
+            !prefs.getBoolean("heartbeat_enabled", false)) return
         val now = System.currentTimeMillis()
         var dueAt = prefs.getLong("heartbeat_next_due_time", 0L)
         if (dueAt <= 0L) {
