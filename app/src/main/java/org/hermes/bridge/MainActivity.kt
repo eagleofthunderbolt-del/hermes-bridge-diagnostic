@@ -42,7 +42,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge 0.5.12"
+            text = "HERMES Bridge 0.5.13"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -63,18 +63,26 @@ class MainActivity : Activity() {
             setOnClickListener { copyAllLogs() }
         }
         val clear = Button(this).apply {
-            text = "Clear diagnostics…"
+            text = "Clear logs…"
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("Clear diagnostic history?")
-                    .setMessage("This permanently clears the saved action history, event history, captured text, and counters. Copy the logs first if you need them.")
+                    .setMessage("This clears diagnostic logs and counters only. Pending actions, processed-action protection, monitoring state, and operational settings are preserved. Copy logs first if you need a record.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Clear") { _, _ ->
-                        val paused = isMonitoringPaused()
-                        getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
-                            .edit().clear()
-                            .putBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, paused)
-                            .apply()
+                        val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+                        val diagnosticKeys = arrayOf(
+                            "latest_text", "latest_meta", "latest_nodes", "latest_capture_time",
+                            "action_history", "event_history", "action_history_records",
+                            "event_history_records", "service_connected_time",
+                            "last_service_event_time", "last_chatgpt_event_time",
+                            "last_other_event_time", "chatgpt_event_count", "other_event_count",
+                            "capture_count", "duplicate_capture_count", "no_active_root_count",
+                            "rejected_root_count"
+                        )
+                        val edit = prefs.edit()
+                        diagnosticKeys.forEach { edit.remove(it) }
+                        edit.apply()
                         metadata.text = "No diagnostic event captured yet."
                         captured.text = "No ChatGPT text captured yet."
                         nodeReport.text = "No node details captured yet."
@@ -126,7 +134,7 @@ class MainActivity : Activity() {
         layout.addView(captured)
         layout.addView(nodesTitle)
         layout.addView(nodeReport)
-        layout.addView(sectionTitle("Recent accessibility event history (last 40)"))
+        layout.addView(sectionTitle("Recent accessibility event history (up to 200, with automatic retention)"))
         layout.addView(eventHistory)
 
         setContentView(ScrollView(this).apply { addView(layout) })
@@ -181,6 +189,8 @@ class MainActivity : Activity() {
             appendLine("Other-app events: ").append(prefs.getInt("other_event_count", 0))
             appendLine("Unique text captures: ").append(prefs.getInt("capture_count", 0))
             appendLine("Duplicate text captures skipped: ").append(prefs.getInt("duplicate_capture_count", 0))
+            appendLine("Diagnostic storage estimate: ").append(formatBytes(diagnosticStorageBytes(prefs)))
+            appendLine("Retention: routine logs 7 days; important failures 30 days; hard budget 1 MB")
             appendLine("ChatGPT events with no active root: ").append(prefs.getInt("no_active_root_count", 0))
             append("ChatGPT events rejected because root was another package: ")
                 .append(prefs.getInt("rejected_root_count", 0))
@@ -191,10 +201,25 @@ class MainActivity : Activity() {
         if (time <= 0L) "Not recorded"
         else SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(time))
 
+    private fun diagnosticStorageBytes(prefs: android.content.SharedPreferences): Long {
+        val keys = arrayOf(
+            "latest_text", "latest_meta", "latest_nodes", "action_history", "event_history",
+            "action_history_records", "event_history_records"
+        )
+        return keys.sumOf { key ->
+            val value = prefs.all[key] ?: return@sumOf 0L
+            key.toByteArray(Charsets.UTF_8).size.toLong() +
+                value.toString().toByteArray(Charsets.UTF_8).size.toLong()
+        }
+    }
+
+    private fun formatBytes(bytes: Long): String =
+        String.format(Locale.US, "%.1f KB / 1024 KB", bytes / 1024.0)
+
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.5.12")
+            appendLine("HERMES Bridge 0.5.13")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
