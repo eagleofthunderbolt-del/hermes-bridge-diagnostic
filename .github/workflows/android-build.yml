@@ -1,4 +1,4 @@
-name: Android diagnostic APK # build HERMES 0.2.2 revision
+name: Android diagnostic APK # build HERMES 0.4.2 retry fix
 
 on:
   push:
