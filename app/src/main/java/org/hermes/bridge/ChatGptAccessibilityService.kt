@@ -29,6 +29,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
             recoverPendingDraft(350L)
+            if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
+                schedulePendingSend(350L)
+            }
         }
     }
 
