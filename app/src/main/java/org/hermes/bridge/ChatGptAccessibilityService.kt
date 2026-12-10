@@ -510,8 +510,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
                         if (result.message.contains("up to date", true)) "UP_TO_DATE" else "CHECK_FAILED")
                     .putLong("updater_last_check_time", System.currentTimeMillis())
                     .apply()
+                val installStatus = if (result.updateReady) {
+                    UpdateManager.installDownloadedUpdate(applicationContext)
+                } else ""
+                if (installStatus.isNotBlank()) {
+                    latest.edit().putString("updater_status", result.message + "\\n" + installStatus).apply()
+                }
                 recordEvent(System.currentTimeMillis(), "UPDATER_CHECK_FINISHED", CHATGPT_PACKAGE,
-                    "id=" + requestId + " update_ready=" + result.updateReady)
+                    "id=" + requestId + " update_ready=" + result.updateReady +
+                        " install_started=" + installStatus.startsWith("Android's installer"))
             }
             rememberProcessedAction(requestId)
             return
