@@ -139,15 +139,23 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Captured characters: ").append(captured.length)
         }
 
-        recordEvent(timestamp, eventName, eventPackage, "CAPTURED root=" + rootPackage + " nodes=" + visited + " editable=" + editableNodes)
         if (captured.isNotBlank()) {
-            prefs.edit()
-                .putString("latest_text", captured)
-                .putString("latest_meta", metadata)
-                .putString("latest_nodes", nodeOutput.toString().take(MAX_NODE_REPORT_CHARS))
-                .putLong("latest_capture_time", timestamp)
-                .apply()
-            incrementCounter("capture_count")
+            val previousText = prefs.getString("latest_text", null)
+            if (captured == previousText) {
+                incrementCounter("duplicate_capture_count")
+                recordEvent(timestamp, eventName, eventPackage, "DUPLICATE_CONTENT nodes=" + visited)
+            } else {
+                prefs.edit()
+                    .putString("latest_text", captured)
+                    .putString("latest_meta", metadata)
+                    .putString("latest_nodes", nodeOutput.toString().take(MAX_NODE_REPORT_CHARS))
+                    .putLong("latest_capture_time", timestamp)
+                    .apply()
+                incrementCounter("capture_count")
+                recordEvent(timestamp, eventName, eventPackage, "CAPTURED_NEW_CONTENT root=" + rootPackage + " nodes=" + visited + " editable=" + editableNodes)
+            }
+        } else {
+            recordEvent(timestamp, eventName, eventPackage, "EMPTY_CAPTURE nodes=" + visited)
         }
     }
 
