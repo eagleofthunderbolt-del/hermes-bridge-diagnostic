@@ -172,15 +172,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recordEvent(timestamp, eventName, eventPackage, "EMPTY_CAPTURE nodes=" + visited)
         }
 
-        // Handle ChatGPT's explicit context-limit transition before normal tool actions.
+        // Context handoff is initiated before processing the action marker from the old chat.
         processContextLimitContinuation()
         verifyPendingAction(captured)
         recoverPendingDraft(1200L)
-        schedulePendingSend(1200L)
 
-        // First real HERMES round-trip: a tiny, explicit local-tool allowlist.
-        // Only DEVICE_TIME is accepted; no shell, network, file, or arbitrary commands.
+        // Save a detected action while the context-limit transition is underway, then
+        // restore its result only after the new conversation is visibly ready.
         processHermesAction(captured)
+        resumePendingContextHandoff(captured)
+        schedulePendingSend(1200L)
     }
 
 
@@ -254,7 +255,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
             selected.recycle()
         }
         if (clicked) {
-            prefs.edit().putBoolean("context_continue_clicked", true).apply()
+            prefs.edit()
+                .putBoolean("context_continue_clicked", true)
+                .putBoolean("context_handoff_pending", true)
+                .putLong("context_handoff_click_time", System.currentTimeMillis())
+                .apply()
         }
         recordEvent(System.currentTimeMillis(),
             if (clicked) "CONTEXT_CONTINUE_CLICKED" else "CONTEXT_CONTINUE_CLICK_FAILED",
@@ -312,7 +317,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().remove("pending_action_id")
                 .remove("pending_action_result")
                 .remove("pending_action_submit_time")
-                .remove("pending_action_detected_time").apply()
+                .remove("pending_action_detected_time")
+            .putBoolean("context_handoff_pending", false)
+            .putBoolean("context_continue_clicked", false)
+            .remove("context_handoff_click_time").apply()
             recordEvent(System.currentTimeMillis(), "ACTION_SEND_UNCONFIRMED", CHATGPT_PACKAGE,
                 "id=" + requestId + " composer_still_contains_result=" + (composerText == result))
         }
@@ -336,6 +344,21 @@ class ChatGptAccessibilityService : AccessibilityService() {
         prefs.edit().putLong("pending_action_detected_time", detectedAt).apply()
         recordEvent(detectedAt, "ACTION_DETECTED", CHATGPT_PACKAGE,
             "id=" + requestId + " tool=DEVICE_TIME")
+
+        // If ChatGPT has reached its context limit, do not write into the old
+        // conversation. Persist the exact result and wait for the new-chat handoff.
+        val result = "HERMES_RESULT id=" + requestId +
+            " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
+        if (prefs.getBoolean("context_handoff_pending", false)) {
+            prefs.edit()
+                .putString("pending_action_id", requestId)
+                .putString("pending_action_result", result)
+                .putString("pending_action_stage", "WAITING_NEW_CHAT")
+                .apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_WAITING_NEW_CHAT", CHATGPT_PACKAGE,
+                "id=" + requestId + " result_saved=true")
+            return
+        }
 
         val activeRootForComposer = rootInActiveWindow
         if (activeRootForComposer == null) {
@@ -361,8 +384,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
 
-        val result = "HERMES_RESULT id=" + requestId +
-            " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
         // Save intent before mutating the composer; a service restart can recover this stage.
         prefs.edit().putString("pending_action_id", requestId)
             .putString("pending_action_result", result)
@@ -390,6 +411,71 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
     }
 
+
+    // Restore a saved action result into the new conversation after ChatGPT's
+    // exact context-limit transition. Never paste into the old transcript.
+    private fun resumePendingContextHandoff(captured: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.getBoolean("context_handoff_pending", false) ||
+            prefs.getString("pending_action_stage", "") != "WAITING_NEW_CHAT") return
+
+        val id = prefs.getString("pending_action_id", null) ?: return
+        val result = prefs.getString("pending_action_result", null) ?: return
+        val clickedAt = prefs.getLong("context_handoff_click_time", 0L)
+        if (clickedAt <= 0L || System.currentTimeMillis() - clickedAt < 1200L) return
+
+        // The old conversation still exposes its action marker. Its disappearance,
+        // together with a blank composer in ChatGPT, is our new-chat readiness gate.
+        if (Regex("HERMES_ACTION: DEVICE_TIME\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
+
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
+        val composer = findNode(root) { it.isEditable } ?: return
+        val existingDraft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
+        if (existingDraft.isNotBlank()) {
+            if (existingDraft.filterNot { it.isWhitespace() } == result.filterNot { it.isWhitespace() }) {
+                prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+                prefs.edit().putBoolean("context_handoff_pending", false).apply()
+                recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_DRAFT_RECOVERED", CHATGPT_PACKAGE,
+                    "id=" + id + " existing_draft_matches_saved_result=true")
+                return
+            }
+            recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_WAITING", CHATGPT_PACKAGE,
+                "id=" + id + " reason=NEW_CHAT_COMPOSER_NOT_EMPTY")
+            return
+        }
+
+        val freshRoot = rootInActiveWindow ?: return
+        if (freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
+            freshRoot.recycle()
+            return
+        }
+        val freshComposer = findNode(freshRoot) { it.isEditable } ?: return
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
+        }
+        val inserted = try {
+            freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } finally {
+            freshComposer.recycle()
+        }
+        if (inserted) {
+            prefs.edit()
+                .putString("pending_action_stage", "DRAFT_SET")
+                .putBoolean("context_handoff_pending", false)
+                .apply()
+            recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_NEW_CHAT_READY", CHATGPT_PACKAGE,
+                "id=" + id + " old_marker_absent=true result_restored=true")
+            recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
+                "id=" + id + " tool=DEVICE_TIME destination=new_chat")
+        } else {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_WAITING", CHATGPT_PACKAGE,
+                "id=" + id + " reason=RESULT_INSERT_FAILED")
+        }
+    }
 
     // Resolve an interrupted SET_TEXT operation before any send attempt.
     private fun recoverPendingDraft(delayMs: Long) {
