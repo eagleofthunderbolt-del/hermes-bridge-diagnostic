@@ -40,12 +40,12 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge 0.4.5"
+            text = "HERMES Bridge 0.4.6"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "HERMES reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. It can also select ChatGPT's exact Continue in a new chat action when the context-limit dialog appears. It does not run shell commands, access files, or perform network actions. Pause stops monitoring."
+            text = "HERMES reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. It can also select ChatGPT's exact Continue in a new chat action when the context-limit dialog appears. For unlabeled send icons, it uses composer-relative icon geometry and verifies that the message was actually sent. It does not run shell commands, access files, or perform network actions. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
@@ -169,7 +169,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.4.5")
+            appendLine("HERMES Bridge 0.4.6")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
