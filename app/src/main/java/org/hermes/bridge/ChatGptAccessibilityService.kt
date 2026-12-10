@@ -10,28 +10,50 @@ import java.util.ArrayDeque
 
 class ChatGptAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        // First gate: only react to events reported by the ChatGPT package.
         if (event == null || event.packageName?.toString() != CHATGPT_PACKAGE) return
+
+        // Second gate: accessibility callbacks can arrive after the user has
+        // switched apps. Never trust the event package alone.
         val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) return
+
         val output = StringBuilder()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
+
         while (queue.isNotEmpty() && visited < MAX_NODES) {
             val node = queue.removeFirst()
             visited++
-            val text = node.text?.toString()?.trim().orEmpty()
-            val description = node.contentDescription?.toString()?.trim().orEmpty()
-            if (text.isNotEmpty()) appendUnique(output, text)
-            if (description.isNotEmpty()) appendUnique(output, description)
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i)
-                if (child != null) queue.add(child)
+
+            // Third gate: do not read text from embedded or cross-package nodes.
+            if (node.packageName?.toString() == CHATGPT_PACKAGE) {
+                val text = node.text?.toString()?.trim().orEmpty()
+                val description = node.contentDescription?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty()) appendUnique(output, text)
+                if (description.isNotEmpty()) appendUnique(output, description)
+
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i)
+                    if (child != null && child.packageName?.toString() == CHATGPT_PACKAGE) {
+                        queue.add(child)
+                    } else {
+                        child?.recycle()
+                    }
+                }
+            } else {
+                // Do not traverse into a node belonging to another package.
+                node.recycle()
             }
         }
+
         val captured = output.toString().take(MAX_CHARS)
         if (captured.isNotBlank()) {
             getSharedPreferences("diagnostic", MODE_PRIVATE)
-                .edit().putString("latest_text", captured).apply()
+                .edit()
+                .putString("latest_text", captured)
+                .apply()
         }
     }
 
