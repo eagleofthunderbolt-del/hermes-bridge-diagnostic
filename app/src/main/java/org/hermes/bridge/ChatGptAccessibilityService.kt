@@ -623,7 +623,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val id = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
-        val visibleContextSnapshot = prefs.getString("latest_text", "").orEmpty().takeLast(9000)
+        val snapshotBudget = (12000 - result.length - 600).coerceAtLeast(0)
+        val visibleContextSnapshot = prefs.getString("latest_text", "").orEmpty().takeLast(snapshotBudget)
         val continuationDraft = buildString {
             append("resume-odin\\n\\n")
             append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\\n\\n")
@@ -631,7 +632,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append(visibleContextSnapshot)
             append("\\n\\nPending Odin operation result:\\n")
             append(result)
-        }.take(12000)
+        }
         val clickedAt = prefs.getLong("context_handoff_click_time", 0L)
         if (clickedAt <= 0L || System.currentTimeMillis() - clickedAt < 1200L) return
         if (isAssistantGenerating()) {
