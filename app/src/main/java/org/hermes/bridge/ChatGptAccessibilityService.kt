@@ -339,11 +339,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Remember that a context barrier exists even if its button is not
         // immediately clickable. Action results must never fall back into the old chat.
         if (!prefs.getBoolean("context_handoff_pending", false)) {
-            val oldConversationSnapshot = prefs.getString("latest_text", "").orEmpty()
+            val rawOldConversationSnapshot = prefs.getString("latest_text", "").orEmpty()
+            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
+                .find(rawOldConversationSnapshot)?.groupValues?.get(1).orEmpty()
+            val oldConversationSnapshot = rawOldConversationSnapshot
                 .replace(Regex("(?m)(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=[A-Za-z0-9_-]{1,64}"), "[previous action marker omitted]")
                 .takeLast(9000)
-            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
-                .find(oldConversationSnapshot)?.groupValues?.get(1).orEmpty()
             prefs.edit()
                 .putString("context_handoff_snapshot", oldConversationSnapshot)
                 .putString("context_handoff_old_action_id", oldActionId)
