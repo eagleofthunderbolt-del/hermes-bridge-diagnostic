@@ -17,7 +17,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         // Re-check the active window: delayed callbacks must not capture another app.
         val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+        val rootPackage = root.packageName?.toString().orEmpty()
+        if (rootPackage != CHATGPT_PACKAGE) {
             root.recycle()
             return
         }
