@@ -281,6 +281,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshDiagnostics()
-        status.append("\\n" + UpdateManager.recoverAfterUpdate(this))
+        status.append("\n" + UpdateManager.recoverAfterUpdate(this))
     }
 }
