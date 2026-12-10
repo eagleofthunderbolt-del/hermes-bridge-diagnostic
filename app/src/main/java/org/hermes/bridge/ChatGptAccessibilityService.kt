@@ -635,9 +635,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val requestId = "resume-odin-" + System.currentTimeMillis()
             val snapshot = prefs.getString("context_handoff_snapshot", "").orEmpty()
             val continuation = buildString {
-                append("resume-odin\\n\\n")
-                append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\\n\\n")
-                append("ODIN_CONTEXT_SNAPSHOT\\n")
+                append("resume-odin\n\n")
+                append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\n\n")
+                append("ODIN_CONTEXT_SNAPSHOT\n")
                 append(snapshot)
             }
             prefs.edit()
@@ -674,11 +674,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val snapshotBudget = (12000 - result.length - 600).coerceAtLeast(0)
             val snapshot = prefs.getString("context_handoff_snapshot", "").orEmpty().takeLast(snapshotBudget)
             buildString {
-                append("resume-odin\\n\\n")
-                append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\\n\\n")
-                append("ODIN_CONTEXT_SNAPSHOT\\n")
+                append("resume-odin\n\n")
+                append("The previous ChatGPT conversation reached its context limit. Continue the user's active task using this partial snapshot of the visible conversation. Older messages may be missing.\n\n")
+                append("ODIN_CONTEXT_SNAPSHOT\n")
                 append(snapshot)
-                append("\\n\\nPending Odin operation result:\\n")
+                append("\n\nPending Odin operation result:\n")
                 append(result)
             }
         }
