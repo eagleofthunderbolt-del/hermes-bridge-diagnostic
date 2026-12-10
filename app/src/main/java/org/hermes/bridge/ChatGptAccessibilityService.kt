@@ -349,7 +349,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // conversation. Persist the exact result and wait for the new-chat handoff.
         val result = "HERMES_RESULT id=" + requestId +
             " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
-        if (prefs.getBoolean("context_handoff_pending", false)) {
+        val handoffAge = System.currentTimeMillis() -
+            prefs.getLong("context_handoff_click_time", 0L)
+        if (prefs.getBoolean("context_handoff_pending", false) &&
+            handoffAge in 0L..120000L) {
             prefs.edit()
                 .putString("pending_action_id", requestId)
                 .putString("pending_action_result", result)
@@ -358,6 +361,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recordEvent(System.currentTimeMillis(), "ACTION_WAITING_NEW_CHAT", CHATGPT_PACKAGE,
                 "id=" + requestId + " result_saved=true")
             return
+        } else if (prefs.getBoolean("context_handoff_pending", false)) {
+            prefs.edit().putBoolean("context_handoff_pending", false).apply()
         }
 
         val activeRootForComposer = rootInActiveWindow
