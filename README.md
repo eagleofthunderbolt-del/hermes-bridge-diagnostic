@@ -1,10 +1,10 @@
-# HERMES Bridge (Milestone 1)
+# HERMES Bridge
 
 HERMES is an experimental Android bridge intended to connect the user's existing ChatGPT conversation to a narrowly controlled set of Android tools. GPT-6 in that existing ChatGPT conversation remains the primary reasoner and user-facing assistant.
 
 The target multi-model architecture is documented in [docs/architecture-multimodel.md](docs/architecture-multimodel.md). It adds independent chatbot reviewers (for example Claude, Gemini and Grok) behind provider adapters. Reviewer models critique proposals but never authorize or execute Android actions. The deterministic Security Engine remains the only authorization boundary.
 
-## Current build: 0.4.9
+## Current source version: 0.5.5
 
 The current app is an experimental prototype. It:
 - Watches accessibility events from the ChatGPT Android package.
@@ -15,11 +15,11 @@ The current app is an experimental prototype. It:
 - Records a pending submission and attempts to verify that the composer is empty and the exact result appears in the conversation.
 - Attempts to activate ChatGPT's exact **Continue in a new chat** context-limit option.
 
-A successful build is not proof that the app works on physical hardware. The 0.4.9 APK compiles, but its send behavior and context-limit continuation still require testing on the target Samsung tablet.
+A successful build is not proof that the app works on physical hardware. DEVICE_TIME execution and same-conversation result insertion have been observed on the target Samsung tablet. Automatic submission has also occurred in tests, but timing and delivery confirmation remain under active validation. Context-limit continuation is not yet verified.
 
 ## Not implemented yet
 
-- Reliable, end-to-end same-conversation message submission.
+- Fully reliable, independently verified end-to-end same-conversation message submission.
 - Multi-provider API adapters for Claude, Gemini, Grok, DeepSeek, Qwen or other models.
 - Multi-model critique/debate orchestration.
 - Durable task queue and robust process recovery.
