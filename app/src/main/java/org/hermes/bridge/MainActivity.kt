@@ -187,7 +187,7 @@ class MainActivity : Activity() {
             appendLine()
             appendLine("=== Monitoring state ===")
             appendLine("Paused: " + isMonitoringPaused())
-            appendLine("Service enabled in Android settings: " + ChatGptAccessibilityService.isEnabled(this))
+            appendLine("Service enabled in Android settings: " + ChatGptAccessibilityService.isEnabled(this@MainActivity))
         }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("HERMES diagnostic logs", log))
