@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application
         android:allowBackup="false"
-        android:label="HERMES Bridge"
+        android:label="Odin"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -16,7 +16,7 @@
         </activity>
         <service
             android:name=".ChatGptAccessibilityService"
-            android:label="HERMES ChatGPT Bridge"
+            android:label="Odin ChatGPT Bridge"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
@@ -26,10 +26,6 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service_config" />
         </service>
-        <service
-            android:name=".HermesUpdateJobService"
-            android:permission="android.permission.BIND_JOB_SERVICE"
-            android:exported="true" />
         <receiver
             android:name=".HermesInstallStatusReceiver"
             android:exported="false" />
