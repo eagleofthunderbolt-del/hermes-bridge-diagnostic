@@ -2,6 +2,8 @@ package org.hermes.bridge
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +13,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -40,7 +43,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge Diagnostic 0.2.0"
+            text = "HERMES Bridge Diagnostic 0.2.1"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -52,6 +55,26 @@ class MainActivity : Activity() {
         val settings = Button(this).apply {
             text = "Open Accessibility Settings"
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+        val copy = Button(this).apply {
+            text = "Copy all diagnostic logs"
+            setOnClickListener {
+                val log = buildString {
+                    appendLine("HERMES Bridge Diagnostic 0.2.1")
+                    appendLine()
+                    appendLine("=== Latest capture diagnostics ===")
+                    appendLine(metadata.text)
+                    appendLine()
+                    appendLine("=== Extracted visible text ===")
+                    appendLine(captured.text)
+                    appendLine()
+                    appendLine("=== Accessibility node details ===")
+                    appendLine(nodeReport.text)
+                }
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("HERMES diagnostic logs", log))
+                Toast.makeText(this@MainActivity, "All diagnostic logs copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
+            }
         }
         val clear = Button(this).apply {
             text = "Clear captured text and diagnostics"
@@ -73,6 +96,7 @@ class MainActivity : Activity() {
         layout.addView(status)
         layout.addView(explain)
         layout.addView(settings)
+        layout.addView(copy)
         layout.addView(clear)
         layout.addView(metaTitle)
         layout.addView(metadata)
