@@ -29,7 +29,7 @@ import org.json.JSONObject
 object UpdateManager {
     private const val REPOSITORY = "eagleofthunderbolt-del/hermes-bridge-diagnostic"
     private const val MANIFEST_URL =
-        "https://github.com/$REPOSITORY/releases/latest/download/hermes-update.json"
+        "https://github.com/$REPOSITORY/releases/latest/download/odin-update.json"
     private const val PREFS = ChatGptAccessibilityService.PREFS_NAME
     private const val APK_FILE = "hermes-update.apk"
     private const val APK_PART_FILE = "hermes-update.apk.part"
