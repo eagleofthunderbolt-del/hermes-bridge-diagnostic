@@ -446,6 +446,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Monitoring: ").append(if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) "PAUSED" else "RUNNING").append('\n')
             append("Service enabled: ").append(isEnabled(this@ChatGptAccessibilityService)).append('\n')
             append("ChatGPT events: ").append(prefs.getInt("chatgpt_event_count", 0)).append('\n')
+            append("Coalesced callbacks: ").append(prefs.getInt("coalesced_event_count", 0)).append('\n')
             append("Other-app events: ").append(prefs.getInt("other_event_count", 0)).append('\n')
             append("Unique captures: ").append(prefs.getInt("capture_count", 0)).append('\n')
             append("Duplicate captures skipped: ").append(prefs.getInt("duplicate_capture_count", 0)).append('\n')
