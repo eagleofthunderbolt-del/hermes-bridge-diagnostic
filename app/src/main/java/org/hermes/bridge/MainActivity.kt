@@ -238,7 +238,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.5.17")
+            appendLine("Odin 0.6.0")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
@@ -252,8 +252,8 @@ class MainActivity : Activity() {
             appendLine("=== Accessibility node details ===")
             appendLine(nodeReport.text)
             appendLine()
-            appendLine("=== Persistent HERMES action history (last 20) ===")
-            appendLine(prefs.getString("action_history", "No HERMES action attempts recorded."))
+            appendLine("=== Persistent Odin action history (last 20) ===")
+            appendLine(prefs.getString("action_history", "No Odin action attempts recorded."))
             appendLine()
             appendLine("=== Recent accessibility event history (last 40) ===")
             appendLine(eventHistory.text)
@@ -263,8 +263,8 @@ class MainActivity : Activity() {
             appendLine("Service enabled in Android settings: " + ChatGptAccessibilityService.isEnabled(this@MainActivity))
         }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("HERMES diagnostic logs", log))
-        Toast.makeText(this, "All diagnostic logs copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
+        clipboard.setPrimaryClip(ClipData.newPlainText("Odin diagnostic logs", log))
+        Toast.makeText(this, "All Odin diagnostic logs copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
     }
 
     private fun sectionTitle(value: String) = TextView(this).apply {
@@ -281,5 +281,6 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         refreshDiagnostics()
+        status.append("\\n" + UpdateManager.recoverAfterUpdate(this))
     }
 }
