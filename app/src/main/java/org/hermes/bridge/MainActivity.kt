@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.widget.Button
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -185,6 +186,13 @@ class MainActivity : Activity() {
             " | Monitoring: " + (if (paused) "PAUSED" else "RUNNING") +
             if (!enabled) "\nEnable the service in Android settings to receive events." else ""
         monitoringButton.text = if (paused) "Resume monitoring" else "Pause monitoring"
+        // Keep the tablet awake while the user leaves Odin's monitoring screen open.
+        // Android automatically releases this flag when the activity is no longer visible.
+        if (enabled && !paused) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
 
         metadata.text = prefs.getString("latest_meta", "No diagnostic event captured yet.")
         captured.text = "Privacy mode: ordinary conversation text is not collected or stored."
@@ -198,6 +206,7 @@ class MainActivity : Activity() {
         eventSummary.text = buildString {
             appendLine("Service enabled in Android settings: ").append(if (enabled) "YES" else "NO")
             appendLine("Monitoring: ").append(if (paused) "PAUSED (events are not processed)" else "RUNNING")
+            appendLine("Keep screen awake: ").append(if (enabled && !paused) "ON while Odin screen is visible" else "OFF")
             appendLine("Last service connection: ").append(formatTime(connected))
             appendLine("Last accessibility callback processed: ").append(formatTime(lastEvent))
             appendLine("Last ChatGPT event: ").append(formatTime(lastChatGpt))
