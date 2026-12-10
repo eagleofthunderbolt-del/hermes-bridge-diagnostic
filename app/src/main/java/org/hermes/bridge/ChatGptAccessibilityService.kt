@@ -377,6 +377,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val sendRoot = rootInActiveWindow
             if (sendRoot != null && sendRoot.packageName?.toString() == CHATGPT_PACKAGE) {
                 val density = resources.displayMetrics.density
+                val rowHeight = composerBounds.height().coerceAtLeast((40 * density).toInt())
                 val minIcon = (24 * density).toInt()
                 val maxIcon = (64 * density).toInt()
                 val rowTolerance = (12 * density).toInt()
