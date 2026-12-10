@@ -653,7 +653,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             "id=" + id + " reason=" + reason)
         // A missing/temporarily disabled Send control must not strand the saved draft.
         // Retry conservatively; SEND_ATTEMPTED is still never replayed automatically.
-        schedulePendingSend(650L)
+        schedulePendingSend(1000L)
     }
 
     // Re-schedule a saved draft after a service reconnect or a fresh ChatGPT event.
@@ -706,7 +706,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (prefs.getString("pending_action_id", null) != id ||
             prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("pending_action_last_attempt", 0L) < 750L) {
+        if (now - prefs.getLong("pending_action_last_attempt", 0L) < 1000L) {
             recordEvent(now, "ACTION_SEND_ATTEMPT_SKIPPED", CHATGPT_PACKAGE,
                 "id=" + id + " reason=THROTTLED")
             return
