@@ -171,7 +171,7 @@ class MainActivity : Activity() {
         refreshDiagnostics()
         Toast.makeText(
             this,
-            if (paused) "HERMES monitoring paused" else "HERMES monitoring resumed",
+            if (paused) "Odin monitoring paused" else "Odin monitoring resumed",
             Toast.LENGTH_SHORT
         ).show()
     }
