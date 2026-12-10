@@ -2,6 +2,9 @@ package org.hermes.bridge
 
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
+import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.content.Context
 import android.os.Bundle
 import android.os.BatteryManager
@@ -24,13 +27,40 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private var scheduledPendingSendId: String? = null
     private var pendingSendRunnable: Runnable? = null
     private var heartbeatRunnable: Runnable? = null
+    private var heartbeatSettingReceiverRegistered = false
+    private val heartbeatSettingReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            val enabled = prefs.getBoolean("heartbeat_enabled", false)
+            if (enabled && !prefs.getBoolean(KEY_MONITORING_PAUSED, false)) {
+                if (prefs.getString("pending_action_tool", "") == "HEARTBEAT" &&
+                    prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
+                    schedulePendingSend(500L)
+                } else {
+                    scheduleHeartbeatCheck(1000L)
+                }
+            } else {
+                heartbeatRunnable?.let(mainHandler::removeCallbacks)
+                heartbeatRunnable = null
+                if (prefs.getString("pending_action_tool", "") == "HEARTBEAT" &&
+                    prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
+                    pendingSendRunnable?.let(mainHandler::removeCallbacks)
+                    pendingSendRunnable = null
+                    scheduledPendingSendId = null
+                }
+            }
+            recordEvent(System.currentTimeMillis(), "HEARTBEAT_SETTING_CHANGED", "",
+                "enabled=" + enabled)
+        }
+    }
     private var contextHandoffRetryRunnable: Runnable? = null
     override fun onServiceConnected() {
         super.onServiceConnected()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        // Temporary safety pause: heartbeat traffic is disabled until explicitly
-        // re-enabled after delivery reliability has been validated.
-        prefs.edit().putBoolean("heartbeat_enabled", false).apply()
+        if (!heartbeatSettingReceiverRegistered) {
+            registerReceiver(heartbeatSettingReceiver, IntentFilter(ACTION_HEARTBEAT_SETTING_CHANGED))
+            heartbeatSettingReceiverRegistered = true
+        }
         heartbeatRunnable?.let(mainHandler::removeCallbacks)
         heartbeatRunnable = null
         // Privacy migration: older builds stored ordinary ChatGPT text and node dumps.
@@ -42,7 +72,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
             recoverPendingDraft(350L)
-            // Heartbeat scheduling intentionally disabled temporarily.
+            if (prefs.getBoolean("heartbeat_enabled", false)) scheduleHeartbeatCheck()
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                 schedulePendingSend(350L)
             }
@@ -1225,6 +1255,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         pendingSendRunnable?.let(mainHandler::removeCallbacks)
         heartbeatRunnable?.let(mainHandler::removeCallbacks)
+        if (heartbeatSettingReceiverRegistered) {
+            unregisterReceiver(heartbeatSettingReceiver)
+            heartbeatSettingReceiverRegistered = false
+        }
         contextHandoffRetryRunnable?.let(mainHandler::removeCallbacks)
         pendingSendRunnable = null
         heartbeatRunnable = null
@@ -1237,6 +1271,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (prefs.getString("pending_action_id", null) != id ||
             prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
+        if (prefs.getString("pending_action_tool", "") == "HEARTBEAT" &&
+            !prefs.getBoolean("heartbeat_enabled", false)) {
+            recordEvent(System.currentTimeMillis(), "HEARTBEAT_SEND_BLOCKED", CHATGPT_PACKAGE,
+                "id=" + id + " reason=HEARTBEAT_DISABLED")
+            return
+        }
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("pending_action_last_attempt", 0L) < 1000L) {
             recordEvent(now, "ACTION_SEND_ATTEMPT_SKIPPED", CHATGPT_PACKAGE,
@@ -1546,6 +1586,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         private const val MAX_CONTEXT_HANDOFF_RETRIES = 20
         const val PREFS_NAME = "diagnostic"
         const val KEY_MONITORING_PAUSED = "monitoring_paused"
+        const val ACTION_HEARTBEAT_SETTING_CHANGED = "org.hermes.bridge.ACTION_HEARTBEAT_SETTING_CHANGED"
         private const val CHATGPT_PACKAGE = "com.openai.chatgpt"
         private const val MAX_NODES = 600
         private const val MAX_CHARS = 16000
