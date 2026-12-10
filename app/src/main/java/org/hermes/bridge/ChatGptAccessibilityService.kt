@@ -198,10 +198,19 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 val normalized = label.trim().lowercase(Locale.ROOT)
                 if (normalized.contains("continue in a new chat")) {
                     phraseVisible = true
-                    if (node.isClickable && node.isVisibleToUser) {
-                        button = node
-                        while (queue.isNotEmpty()) queue.removeFirst().recycle()
-                        break
+                    if (node.isVisibleToUser) {
+                        val target = if (node.isClickable) {
+                            AccessibilityNodeInfo.obtain(node)
+                        } else {
+                            findClickableAncestor(node, 5)
+                        }
+                        if (target != null && target.isVisibleToUser) {
+                            button = target
+                            while (queue.isNotEmpty()) queue.removeFirst().recycle()
+                            break
+                        } else {
+                            target?.recycle()
+                        }
                     }
                 }
                 for (i in 0 until node.childCount) {
@@ -243,6 +252,25 @@ class ChatGptAccessibilityService : AccessibilityService() {
         recordEvent(System.currentTimeMillis(),
             if (clicked) "CONTEXT_CONTINUE_CLICKED" else "CONTEXT_CONTINUE_CLICK_FAILED",
             CHATGPT_PACKAGE, "bounds=${bounds.flattenToString()}")
+    }
+
+    // ChatGPT sometimes exposes the button label on a non-clickable child.
+    // Walk a short, bounded parent chain and return an owned copy of the clickable control.
+    private fun findClickableAncestor(
+        node: AccessibilityNodeInfo,
+        maxDepth: Int
+    ): AccessibilityNodeInfo? {
+        var current = node.parent ?: return null
+        repeat(maxDepth) {
+            val clickable = current.isClickable && current.isVisibleToUser &&
+                current.packageName?.toString() == CHATGPT_PACKAGE
+            if (clickable) return current
+            val parent = current.parent
+            current.recycle()
+            current = parent ?: return null
+        }
+        current.recycle()
+        return null
     }
 
     // A successful Accessibility action is not proof that ChatGPT sent the message.
