@@ -6,11 +6,12 @@ android {
     namespace = "org.hermes.bridge"
     compileSdk = 35
     defaultConfig {
-        applicationId = "org.hermes.bridge"
+        // Separate application ID preserves the user's 0.5.4 installation and its local data.
+        applicationId = "org.hermes.bridge.v2"
         minSdk = 26
         targetSdk = 32
-        versionCode = 23
-        versionName = "0.5.6"
+        versionCode = 24
+        versionName = "0.5.7"
     }
     signingConfigs {
         create("stableDebug") {
