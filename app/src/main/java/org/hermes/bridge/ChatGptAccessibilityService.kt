@@ -665,7 +665,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // The new conversation starts with an explicit continuation handshake.
         // Keep the saved action result after the token so this narrow handoff
         // carries at least the pending operation across the chat boundary.
-        val continuationDraft = "resume-odin\\n\\n" + result
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, continuationDraft)
         }
