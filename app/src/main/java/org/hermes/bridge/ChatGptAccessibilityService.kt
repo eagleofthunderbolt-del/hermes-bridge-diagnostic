@@ -306,7 +306,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
 
         val existingDraft = composer.text?.toString().orEmpty()
-        val composerLayoutDirection = composer.layoutDirection
+        val composerLayoutDirection = resources.configuration.layoutDirection
         if (existingDraft.isNotBlank()) {
             composer.recycle()
             rememberProcessedAction(requestId)
