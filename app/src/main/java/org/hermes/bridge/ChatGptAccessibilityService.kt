@@ -25,7 +25,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val now = System.currentTimeMillis()
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
-            recoverPendingDraft(100L)
+            recoverPendingDraft(1200L)
         }
     }
 
@@ -171,8 +171,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Handle ChatGPT's explicit context-limit transition before normal tool actions.
         processContextLimitContinuation()
         verifyPendingAction(captured)
-        recoverPendingDraft(100L)
-        schedulePendingSend(100L)
+        recoverPendingDraft(1200L)
+        schedulePendingSend(1200L)
 
         // First real HERMES round-trip: a tiny, explicit local-tool allowlist.
         // Only DEVICE_TIME is accepted; no shell, network, file, or arbitrary commands.
@@ -369,7 +369,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
         recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
             "id=" + requestId + " tool=DEVICE_TIME draft_saved=true")
-        schedulePendingSend(100L)
+        schedulePendingSend(1200L)
 
     }
 
@@ -432,7 +432,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (prefs.getString("pending_action_id", null) != id ||
             prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("pending_action_last_attempt", 0L) < 250L) return
+        if (now - prefs.getLong("pending_action_last_attempt", 0L) < 750L) return
         prefs.edit().putLong("pending_action_last_attempt", now).apply()
 
         val root = rootInActiveWindow
