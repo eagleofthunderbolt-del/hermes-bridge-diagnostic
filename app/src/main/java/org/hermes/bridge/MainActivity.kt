@@ -26,7 +26,7 @@ class MainActivity : Activity() {
         override fun run() {
             val prefs = getSharedPreferences("diagnostic", MODE_PRIVATE)
             status.text = if (ChatGptAccessibilityService.isEnabled(this@MainActivity)) {
-                "Accessibility service: ENABLED"
+                "Accessibility service: ENABLED in Android settings (live connection is not guaranteed)"
             } else {
                 "Accessibility service: OFF"
             }
@@ -62,7 +62,7 @@ class MainActivity : Activity() {
             text = "Copy all diagnostic logs"
             setOnClickListener {
                 val log = buildString {
-                    appendLine("HERMES Bridge Diagnostic 0.2.1")
+                    appendLine("HERMES Bridge Diagnostic 0.2.2")
                     appendLine()
                     appendLine("=== Latest capture diagnostics ===")
                     appendLine(metadata.text)
