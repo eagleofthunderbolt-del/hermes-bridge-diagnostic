@@ -18,7 +18,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
             .putLong("service_connected_time", now)
             .apply()
-        recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
+        if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_MONITORING_PAUSED, false)) {
+            recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -49,14 +51,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         incrementCounter("chatgpt_event_count")
         val root = rootInActiveWindow
         if (root == null) {
-            incrementCounter("no_active_root_count")
             recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "NO_ACTIVE_ROOT")
             return
         }
         val rootPackage = root.packageName?.toString().orEmpty()
         if (rootPackage != CHATGPT_PACKAGE) {
             root.recycle()
-            incrementCounter("rejected_root_count")
             recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "REJECTED_ROOT_NOT_CHATGPT: " + rootPackage)
             return
         }
@@ -152,7 +152,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        recordEvent(System.currentTimeMillis(), "SERVICE_INTERRUPTED", "", "SERVICE_INTERRUPTED")
+        if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(KEY_MONITORING_PAUSED, false)) {
+            recordEvent(System.currentTimeMillis(), "SERVICE_INTERRUPTED", "", "SERVICE_INTERRUPTED")
+        }
     }
 
     private fun incrementCounter(key: String) {
