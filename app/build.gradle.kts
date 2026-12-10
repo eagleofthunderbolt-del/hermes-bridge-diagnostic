@@ -10,8 +10,8 @@ android {
         applicationId = "org.hermes.bridge.v2"
         minSdk = 26
         targetSdk = 32
-        versionCode = 25
-        versionName = "0.5.8"
+        versionCode = 26
+        versionName = "0.5.9"
     }
     signingConfigs {
         create("stableDebug") {
