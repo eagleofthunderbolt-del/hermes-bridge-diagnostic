@@ -32,3 +32,7 @@ A successful read-only capture is only the first test. It does not prove that HE
 
 ## Device requirements
 Android 8.0 (API 26) or newer. The intended test device is Android 12. This project has not yet been tested on physical hardware.
+
+
+## Build status
+The APK is produced by the GitHub Actions workflow after a successful run. A source commit alone is not a compiled APK.
