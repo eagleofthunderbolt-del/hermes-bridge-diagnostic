@@ -4,7 +4,9 @@ HERMES is an experimental Android bridge intended to connect the user's existing
 
 The target multi-model architecture is documented in [docs/architecture-multimodel.md](docs/architecture-multimodel.md). It adds independent chatbot reviewers (for example Claude, Gemini and Grok) behind provider adapters. Reviewer models critique proposals but never authorize or execute Android actions. The deterministic Security Engine remains the only authorization boundary.
 
-## Current source version: 0.5.6
+## Current source version: 0.5.7
+
+Version 0.5.7 uses a new application ID (`org.hermes.bridge.v2`) so it can be installed alongside older 0.5.4 builds signed with a different certificate. This migration avoids uninstalling the old app and losing its local diagnostics. The new app uses the stable CI signing key for future in-place updates. Keep the old app installed until the new app is installed, its accessibility service is enabled, and its behavior is verified.
 
 The current app is an experimental prototype. It:
 - Watches accessibility events from the ChatGPT Android package.
