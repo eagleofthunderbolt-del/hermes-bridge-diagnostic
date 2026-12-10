@@ -504,7 +504,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         repeat(maxDepth) {
             val currentLabel = ((current.text?.toString() ?: "") + " " +
                 (current.contentDescription?.toString() ?: "")).trim().lowercase(Locale.ROOT)
-            val labelMatches = expectedLabel == null || currentLabel.contains(expectedLabel)
+            val labelMatches = expectedLabel == null || currentLabel.isBlank() || currentLabel.contains(expectedLabel)
             val clickable = current.isClickable && current.isVisibleToUser && labelMatches &&
                 current.packageName?.toString() == CHATGPT_PACKAGE
             if (clickable) return current
