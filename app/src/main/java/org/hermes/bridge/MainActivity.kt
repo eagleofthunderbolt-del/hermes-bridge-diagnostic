@@ -40,7 +40,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge 0.4.9"
+            text = "HERMES Bridge 0.5.0"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -182,6 +182,9 @@ class MainActivity : Activity() {
             appendLine()
             appendLine("=== Accessibility node details ===")
             appendLine(nodeReport.text)
+            appendLine()
+            appendLine("=== Persistent HERMES action history (last 20) ===")
+            appendLine(prefs.getString("action_history", "No HERMES action attempts recorded."))
             appendLine()
             appendLine("=== Recent accessibility event history (last 40) ===")
             appendLine(eventHistory.text)
