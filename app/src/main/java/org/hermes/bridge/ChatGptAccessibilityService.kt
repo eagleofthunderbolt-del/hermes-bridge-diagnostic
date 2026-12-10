@@ -177,10 +177,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.getString("pending_action_id", null) == requestId
         ) return
 
-        val composer = findNode(rootInActiveWindow ?: return) { it.isEditable }
+        val activeRootForComposer = rootInActiveWindow
+        if (activeRootForComposer == null) {
+            recordEvent(System.currentTimeMillis(), "ACTION_RETRY_PENDING", CHATGPT_PACKAGE,
+                "id=" + requestId + " reason=ACTIVE_ROOT_MISSING")
+            return
+        }
+        val composer = findNode(activeRootForComposer) { it.isEditable }
         if (composer == null) {
-            rememberProcessedAction(requestId)
-            recordEvent(System.currentTimeMillis(), "ACTION_BLOCKED", CHATGPT_PACKAGE,
+            // Do not consume the request. Later accessibility events can retry it.
+            recordEvent(System.currentTimeMillis(), "ACTION_RETRY_PENDING", CHATGPT_PACKAGE,
                 "id=" + requestId + " reason=COMPOSER_NOT_FOUND")
             return
         }
@@ -205,8 +211,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             composer.recycle()
         }
         if (!textSet) {
-            rememberProcessedAction(requestId)
-            recordEvent(System.currentTimeMillis(), "ACTION_BLOCKED", CHATGPT_PACKAGE,
+            // Keep the request ID unprocessed so a later event can retry.
+            recordEvent(System.currentTimeMillis(), "ACTION_RETRY_PENDING", CHATGPT_PACKAGE,
                 "id=" + requestId + " reason=SET_TEXT_FAILED")
             return
         }
