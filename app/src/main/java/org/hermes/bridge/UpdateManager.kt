@@ -1,0 +1,352 @@
+package org.hermes.bridge
+
+import android.app.PendingIntent
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.PackageInstaller
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import java.io.File
+import java.io.FileInputStream
+import java.net.URL
+import java.security.MessageDigest
+import java.util.Locale
+import javax.net.ssl.HttpsURLConnection
+import org.json.JSONObject
+
+/**
+ * Conservative self-updater.
+ *
+ * Checks a public GitHub Release manifest, downloads only a newer matching
+ * HERMES package, verifies its SHA-256 and APK metadata, then stages it through
+ * Android PackageInstaller. Android still owns the final confirmation screen.
+ */
+object UpdateManager {
+    private const val REPOSITORY = "eagleofthunderbolt-del/hermes-bridge-diagnostic"
+    private const val MANIFEST_URL =
+        "https://github.com/$REPOSITORY/releases/latest/download/hermes-update.json"
+    private const val PREFS = ChatGptAccessibilityService.PREFS_NAME
+    private const val JOB_ID = 51718
+    private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+    private const val APK_FILE = "hermes-update.apk"
+    private const val APK_PART_FILE = "hermes-update.apk.part"
+
+    data class CheckResult(val message: String, val updateReady: Boolean = false)
+
+    fun schedulePeriodicChecks(context: Context) {
+        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        if (scheduler.getPendingJob(JOB_ID) != null) return
+        val component = ComponentName(context, HermesUpdateJobService::class.java)
+        val job = JobInfo.Builder(JOB_ID, component)
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setPersisted(true)
+            .setPeriodic(CHECK_INTERVAL_MS)
+            .build()
+        scheduler.schedule(job)
+    }
+
+    fun checkForUpdate(context: Context, callback: (CheckResult) -> Unit) {
+        val appContext = context.applicationContext
+        Thread {
+            val result = try {
+                val manifestText = readHttpsText(MANIFEST_URL)
+                val manifest = JSONObject(manifestText)
+                val targetPackage = manifest.getString("packageName")
+                require(targetPackage == appContext.packageName) {
+                    "Update rejected: package name does not match this installation."
+                }
+                val targetCode = manifest.getLong("versionCode")
+                val targetName = manifest.getString("versionName")
+                val expectedHash = manifest.getString("sha256")
+                    .removePrefix("sha256:").lowercase(Locale.ROOT)
+                require(expectedHash.matches(Regex("[0-9a-f]{64}"))) {
+                    "Update rejected: release checksum is invalid."
+                }
+                val installedCode = installedVersionCode(appContext)
+                val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                prefs.edit().putLong("updater_last_check_time", System.currentTimeMillis()).apply()
+
+                if (targetCode <= installedCode) {
+                    CheckResult("HERMES is up to date (installed $installedCode, latest $targetCode).")
+                } else {
+                    val apkUrl = manifest.getString("apkUrl")
+                    require(apkUrl.startsWith("https://github.com/$REPOSITORY/releases/download/")) {
+                        "Update rejected: APK is not hosted in the official HERMES release."
+                    }
+                    val staged = File(appContext.filesDir, APK_FILE)
+                    val alreadyStaged = prefs.getLong("updater_staged_version_code", -1L) == targetCode &&
+                        staged.isFile && sha256(staged) == expectedHash
+                    if (!alreadyStaged) {
+                        val part = File(appContext.filesDir, APK_PART_FILE)
+                        if (part.exists()) part.delete()
+                        downloadHttps(apkUrl, part)
+                        val actualHash = sha256(part)
+                        require(actualHash == expectedHash) {
+                            "Update rejected: downloaded APK checksum does not match the release manifest."
+                        }
+                        val archive = packageInfoFromArchive(appContext, part)
+                        require(archive.packageName == appContext.packageName) {
+                            "Update rejected: APK package name does not match."
+                        }
+                        require(packageVersionCode(archive) == targetCode) {
+                            "Update rejected: APK version does not match the release manifest."
+                        }
+                        if (staged.exists()) staged.delete()
+                        require(part.renameTo(staged)) { "Could not stage the verified APK." }
+                    }
+                    prefs.edit()
+                        .putLong("updater_staged_version_code", targetCode)
+                        .putString("updater_staged_version_name", targetName)
+                        .putString("updater_staged_sha256", expectedHash)
+                        .putString("updater_staged_apk_path", staged.absolutePath)
+                        .putString("updater_phase", "DOWNLOADED_AND_VERIFIED")
+                        .apply()
+                    CheckResult("Verified HERMES $targetName is downloaded and ready to install.", true)
+                }
+            } catch (error: Exception) {
+                CheckResult("Update check failed safely: " +
+                    (error.message ?: error.javaClass.simpleName))
+            }
+            callback(result)
+        }.start()
+    }
+
+    fun installDownloadedUpdate(activity: MainActivity): String {
+        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val apk = File(prefs.getString("updater_staged_apk_path", "").orEmpty())
+        val targetCode = prefs.getLong("updater_staged_version_code", -1L)
+        if (!apk.isFile || targetCode <= installedVersionCode(activity)) {
+            return "No verified newer update is ready."
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !activity.packageManager.canRequestPackageInstalls()
+        ) {
+            prefs.edit().putString("updater_phase", "WAITING_UNKNOWN_SOURCES_PERMISSION").apply()
+            val permissionIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${activity.packageName}")
+            )
+            activity.startActivity(permissionIntent)
+            return "Allow HERMES to install updates from this source, then return and tap Install update."
+        }
+
+        return try {
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setAppPackageName(activity.packageName)
+            val installer = activity.packageManager.packageInstaller
+            val sessionId = installer.createSession(params)
+            val session = installer.openSession(sessionId)
+            try {
+                FileInputStream(apk).use { input ->
+                    session.openWrite("base.apk", 0, apk.length()).use { output ->
+                        input.copyTo(output)
+                        session.fsync(output)
+                    }
+                }
+                prefs.edit()
+                    .putLong("updater_previous_version_code", installedVersionCode(activity))
+                    .putLong("updater_target_version_code", targetCode)
+                    .putString("updater_target_version_name",
+                        prefs.getString("updater_staged_version_name", "").orEmpty())
+                    .putString("updater_phase", "INSTALL_CONFIRMATION_PENDING")
+                    .putBoolean("updater_resume_state_preserved", true)
+                    .putLong("updater_install_requested_time", System.currentTimeMillis())
+                    .apply()
+
+                val callbackIntent = Intent(activity, HermesInstallStatusReceiver::class.java)
+                    .setAction("org.hermes.bridge.UPDATE_INSTALL_STATUS")
+                val pending = PendingIntent.getBroadcast(
+                    activity, sessionId, callbackIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+                )
+                session.commit(pending.intentSender)
+            } finally {
+                session.close()
+            }
+            "Android's installer is opening. Confirm the update there; HERMES will verify the new version when it starts again."
+        } catch (error: Exception) {
+            prefs.edit().putString("updater_phase", "INSTALL_STAGING_FAILED").apply()
+            "Could not start installation: ${error.message ?: error.javaClass.simpleName}"
+        }
+    }
+
+    fun recoverAfterUpdate(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val phase = prefs.getString("updater_phase", "").orEmpty()
+        if (phase.isBlank()) return "Automatic update checks run about every 6 hours when Android permits."
+        val currentCode = installedVersionCode(context)
+        val targetCode = prefs.getLong("updater_target_version_code", -1L)
+        val targetName = prefs.getString("updater_target_version_name", "").orEmpty()
+
+        if (phase == "INSTALL_CONFIRMATION_PENDING" && targetCode > 0L) {
+            if (currentCode >= targetCode) {
+                val pendingAction = prefs.getString("pending_action_id", null)
+                prefs.edit()
+                    .putString("updater_phase", "POST_UPDATE_VERIFIED")
+                    .putLong("updater_completed_time", System.currentTimeMillis())
+                    .putBoolean("updater_resume_state_preserved", true)
+                    .apply()
+                return "Update verified: HERMES $targetName is running. Saved HERMES state remains in app storage." +
+                    if (pendingAction != null) " A pending action ($pendingAction) was preserved for recovery." else
+                    " The existing ChatGPT conversation is separate and remains open."
+            }
+            return "Installation has not completed. Current HERMES version code: $currentCode."
+        }
+        if (phase == "POST_UPDATE_VERIFIED") {
+            return "Last update verified. HERMES state preservation checkpoint is retained."
+        }
+        return when (phase) {
+            "DOWNLOADED_AND_VERIFIED" -> "A verified update is ready to install."
+            "WAITING_UNKNOWN_SOURCES_PERMISSION" -> "Return after allowing HERMES to install updates from this source."
+            "INSTALL_STAGING_FAILED" -> "The previous installation attempt could not be staged. The current app remains installed."
+            else -> "Updater state: $phase"
+        }
+    }
+
+    fun hasDownloadedUpdate(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val file = File(prefs.getString("updater_staged_apk_path", "").orEmpty())
+        return file.isFile &&
+            prefs.getLong("updater_staged_version_code", -1L) > installedVersionCode(context)
+    }
+
+    private fun readHttpsText(address: String): String {
+        val connection = openHttps(address)
+        try {
+            require(connection.responseCode == HttpsURLConnection.HTTP_OK) {
+                "Release manifest returned HTTP ${connection.responseCode}."
+            }
+            return connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun downloadHttps(address: String, destination: File) {
+        val connection = openHttps(address)
+        try {
+            require(connection.responseCode == HttpsURLConnection.HTTP_OK) {
+                "APK download returned HTTP ${connection.responseCode}."
+            }
+            connection.inputStream.use { input ->
+                destination.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            require(destination.length() > 100_000L) { "Downloaded APK is unexpectedly small." }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun openHttps(address: String): HttpsURLConnection {
+        val connection = URL(address).openConnection() as HttpsURLConnection
+        connection.instanceFollowRedirects = true
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 45_000
+        connection.setRequestProperty("User-Agent", "HERMES-Bridge-Updater")
+        connection.connect()
+        val finalUrl = connection.url
+        val allowedHosts = setOf(
+            "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"
+        )
+        if (finalUrl.protocol != "https" || finalUrl.host !in allowedHosts) {
+            connection.disconnect()
+            throw IllegalArgumentException("Update server redirected to an untrusted host.")
+        }
+        return connection
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun packageInfoFromArchive(context: Context, file: File): PackageInfo {
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageArchiveInfo(
+                file.absolutePath, PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+        }
+        return requireNotNull(info) { "Downloaded file is not a readable Android APK." }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installedVersionCode(context: Context): Long {
+        val info = if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageInfo(
+                context.packageName, PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }
+        return packageVersionCode(info)
+    }
+
+    private fun packageVersionCode(info: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+}
+
+class HermesUpdateJobService : JobService() {
+    override fun onStartJob(params: JobParameters): Boolean {
+        UpdateManager.checkForUpdate(applicationContext) { jobFinished(params, false) }
+        return true
+    }
+
+    override fun onStopJob(params: JobParameters): Boolean = true
+}
+
+class HermesInstallStatusReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val status = intent.getIntExtra(
+            PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE
+        )
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+        val prefs = context.getSharedPreferences(
+            ChatGptAccessibilityService.PREFS_NAME, Context.MODE_PRIVATE
+        )
+        when (status) {
+            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirmation = if (Build.VERSION.SDK_INT >= 33) {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                } else {
+                    intent.getParcelableExtra(Intent.EXTRA_INTENT) as? Intent
+                }
+                if (confirmation != null) {
+                    confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(confirmation)
+                } else {
+                    prefs.edit().putString("updater_phase", "INSTALL_CONFIRMATION_UNAVAILABLE").apply()
+                }
+            }
+            PackageInstaller.STATUS_SUCCESS -> {
+                prefs.edit().putString("updater_phase", "INSTALL_SUCCESS_RESTARTING").apply()
+            }
+            else -> {
+                prefs.edit()
+                    .putString("updater_phase", "INSTALL_DECLINED_OR_FAILED")
+                    .putString("updater_last_install_error", message.take(300))
+                    .apply()
+            }
+        }
+    }
+}
