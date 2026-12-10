@@ -1348,15 +1348,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     val promotional = label.contains("upgrade") || label.contains("try pro") ||
                         label.contains("bring astra") || label.contains("full access")
                     if (labelled && !node.isEnabled) disabledSendControlVisible = true
-                    val w = b.width()
-                    val h = b.height()
-                    val iconLike = w in (20 * density).toInt()..(120 * density).toInt() &&
-                        h in (20 * density).toInt()..(120 * density).toInt()
-                    val nearComposer = b.centerY() in (bounds.top - bounds.height())..(bounds.bottom + bounds.height() * 2) &&
-                        b.centerX() >= bounds.centerX() - bounds.width() / 2
-                    // Never mistake a promotional CTA for the message Send control.
-                    // Disabled controls are not candidates and must not be tapped.
-                    if (!promotional && node.isEnabled && (labelled || (iconLike && nearComposer))) {
+                    // Fail closed: never infer that an unlabeled nearby icon is Send.
+                    // Discard/stop/attachment controls can occupy the same composer area.
+                    // Only an explicitly accessibility-labeled Send control is eligible.
+                    if (!promotional && labelled && node.isEnabled) {
                         candidates.add(Pair(node, b))
                     }
                 }
@@ -1371,13 +1366,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (candidates.none { it.first === node }) node.recycle()
         }
 
+        // No geometric fallback: if the exact Send label is unavailable, wait.
         val selected = candidates.firstOrNull { pair ->
             val label = (pair.first.contentDescription?.toString() ?: pair.first.text?.toString())
                 ?.trim()?.lowercase(Locale.ROOT).orEmpty()
             label in setOf("send", "send message", "send prompt")
-        } ?: candidates.minByOrNull {
-            kotlin.math.abs(it.second.centerX() - bounds.right) +
-                kotlin.math.abs(it.second.centerY() - bounds.centerY()) * 2
         }
         if (selected == null) {
             deferPendingSend(id, if (disabledSendControlVisible) "SEND_CONTROL_DISABLED" else
@@ -1393,8 +1386,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
         } finally {
             candidates.forEach { it.first.recycle() }
         }
-        val gesture = if (!click) dispatchTap(selected.second) else false
-        val submitted = click || gesture
+        // Never gesture-tap a coordinate after the labeled control rejects
+        // ACTION_CLICK. Leave the draft intact for safe recovery instead.
+        val gesture = false
+        val submitted = click
         recordEvent(System.currentTimeMillis(), "ACTION_SEND_CLICK_RESULT", CHATGPT_PACKAGE,
             "id=" + id + " accessibility_click=" + click + " gesture_dispatched=" + gesture +
                 " submitted=" + submitted + " candidate_count=" + candidates.size)
