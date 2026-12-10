@@ -35,12 +35,12 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "Odin 0.6.1"
+            text = "Odin 0.6.2"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "Odin reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. A promotional Astra/Pro banner is ignored and is never treated as a context-limit signal or send control. When ChatGPT reaches its context limit, Odin selects the exact Continue in a new chat action, waits for the new conversation, types resume-odin followed by a bounded visible-context snapshot and the pending result, then submits it. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to the explicit, user-triggered update check. Pause stops monitoring."
+            text = "Odin monitors ChatGPT accessibility events but retains only explicit Odin action markers, exact context-handoff controls, and operational metadata needed for verification. Ordinary conversation text and full accessibility-node dumps are not stored. It accepts allowlisted DEVICE_TIME, DIAGNOSTICS, and UPDATE_SELF actions, checks that the composer is empty, and returns results to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. Promotional Astra/Pro banners are ignored. For context continuation, Odin requires the exact clickable Continue in a new chat control and sends resume-odin with a compact structured snapshot of Odin's task state, not a transcript dump. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to explicit update checks. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
@@ -100,7 +100,7 @@ class MainActivity : Activity() {
                         diagnosticKeys.forEach { edit.remove(it) }
                         edit.apply()
                         metadata.text = "No diagnostic event captured yet."
-                        captured.text = "No ChatGPT text captured yet."
+                        captured.text = "Privacy mode: ordinary conversation text is not collected or stored."
                         nodeReport.text = "No node details captured yet."
                         eventHistory.text = "No accessibility events recorded yet."
                         eventSummary.text = "Counters reset."
@@ -132,7 +132,7 @@ class MainActivity : Activity() {
 
         val metaTitle = sectionTitle("Latest capture diagnostics")
         metadata = bodyText()
-        val textTitle = sectionTitle("Extracted visible text")
+        val textTitle = sectionTitle("Conversation text collection")
         captured = bodyText()
         val nodesTitle = sectionTitle("Accessibility node details")
         nodeReport = bodyText()
@@ -187,8 +187,8 @@ class MainActivity : Activity() {
         monitoringButton.text = if (paused) "Resume monitoring" else "Pause monitoring"
 
         metadata.text = prefs.getString("latest_meta", "No diagnostic event captured yet.")
-        captured.text = prefs.getString("latest_text", "No ChatGPT text captured yet.")
-        nodeReport.text = prefs.getString("latest_nodes", "No node details captured yet.")
+        captured.text = "Privacy mode: ordinary conversation text is not collected or stored."
+        nodeReport.text = "Accessibility node text is not retained."
         eventHistory.text = prefs.getString("event_history", "No accessibility events recorded yet.")
 
         val connected = prefs.getLong("service_connected_time", 0L)
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
 
     private fun diagnosticStorageBytes(prefs: android.content.SharedPreferences): Long {
         val keys = arrayOf(
-            "latest_text", "latest_meta", "latest_nodes", "action_history", "event_history",
+            "latest_meta", "action_history", "event_history",
             "action_history_records", "event_history_records"
         )
         return keys.sumOf { key ->
@@ -238,7 +238,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("Odin 0.6.1")
+            appendLine("Odin 0.6.2")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
@@ -246,7 +246,7 @@ class MainActivity : Activity() {
             appendLine("=== Latest capture diagnostics ===")
             appendLine(metadata.text)
             appendLine()
-            appendLine("=== Extracted visible text ===")
+            appendLine("=== Conversation text collection ===")
             appendLine(captured.text)
             appendLine()
             appendLine("=== Accessibility node details ===")
