@@ -172,7 +172,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .putInt("coalesced_event_count", prefs.getInt("coalesced_event_count", 0) +
                 (eventBatchCount - 1).coerceAtLeast(0))
             .apply()
-        val root = rootInActiveWindow
+        val root = findChatGptRoot()
         if (root == null) {
             val lastLog = prefs.getLong("last_no_active_root_log_time", 0L)
             if (eventTime - lastLog >= 5000L) {
@@ -328,7 +328,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     // composing its answer. A promotional banner is deliberately not a generation
     // or context-limit signal.
     private fun isAssistantGenerating(): Boolean {
-        val root = rootInActiveWindow ?: return false
+        val root = findChatGptRoot() ?: return false
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
             root.recycle()
             return false
@@ -456,7 +456,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val stage = prefs.getString("pending_action_stage", "") ?: ""
         val submittedAt = prefs.getLong("pending_action_submit_time", 0L)
 
-        val composerRoot = rootInActiveWindow ?: return
+        val composerRoot = findChatGptRoot() ?: return
         if (composerRoot.packageName?.toString() != CHATGPT_PACKAGE) {
             composerRoot.recycle()
             return
@@ -470,7 +470,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         // Search a fresh tree. The captured summary alone is not enough because it
         // may contain the draft text even when the message was never submitted.
-        val resultRoot = rootInActiveWindow
+        val resultRoot = findChatGptRoot()
         val resultNode = if (resultRoot != null &&
             resultRoot.packageName?.toString() == CHATGPT_PACKAGE) {
             findNode(resultRoot) { node ->
@@ -647,7 +647,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 .apply()
             return
         }
-        val root = rootInActiveWindow
+        val root = findChatGptRoot()
         if (root == null || root.packageName?.toString() != CHATGPT_PACKAGE) {
             root?.recycle()
             prefs.edit().putString("updater_status_delivery", "WAITING_FOR_CHATGPT_ROOT").apply()
@@ -676,7 +676,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .putString("pending_action_stage", "SETTING_DRAFT")
             .putLong("pending_action_detected_time", System.currentTimeMillis())
             .apply()
-        val freshRoot = rootInActiveWindow
+        val freshRoot = findChatGptRoot()
         if (freshRoot == null || freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
             freshRoot?.recycle()
             clearPendingAction()
@@ -825,7 +825,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 .apply()
         }
 
-        val activeRootForComposer = rootInActiveWindow
+        val activeRootForComposer = findChatGptRoot()
         if (activeRootForComposer == null) {
             recordEvent(System.currentTimeMillis(), "ACTION_RETRY_PENDING", CHATGPT_PACKAGE,
                 "id=" + requestId + " reason=ACTIVE_ROOT_MISSING")
@@ -940,7 +940,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             }
         }
 
-        val root = rootInActiveWindow ?: return
+        val root = findChatGptRoot() ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
             root.recycle()
             return
@@ -965,7 +965,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
 
-        val freshRoot = rootInActiveWindow ?: return
+        val freshRoot = findChatGptRoot() ?: return
         if (freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
             freshRoot.recycle()
             return
@@ -1002,7 +1002,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (prefs.getString("pending_action_stage", "") != "SETTING_DRAFT") return
         val id = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
-        val root = rootInActiveWindow ?: return
+        val root = findChatGptRoot() ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
             root.recycle()
             return
@@ -1042,7 +1042,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (prefs.getString("pending_action_stage", "") != "BLOCKED_USER_DRAFT") return
         val id = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
-        val root = rootInActiveWindow ?: return
+        val root = findChatGptRoot() ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
             root.recycle()
             return
@@ -1055,7 +1055,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
             schedulePendingSend(350L)
         } else if (draft.isBlank()) {
-            val freshRoot = rootInActiveWindow ?: return
+            val freshRoot = findChatGptRoot() ?: return
             if (freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
                 freshRoot.recycle()
                 return
@@ -1202,7 +1202,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             defer("ASSISTANT_STILL_GENERATING")
             return
         }
-        val root = rootInActiveWindow
+        val root = findChatGptRoot()
         if (root == null || root.packageName?.toString() != CHATGPT_PACKAGE) {
             root?.recycle()
             defer("CHATGPT_NOT_FOREGROUND")
@@ -1229,7 +1229,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .putString("pending_action_stage", "SETTING_DRAFT")
             .putLong("pending_action_detected_time", now)
             .apply()
-        val freshRoot = rootInActiveWindow
+        val freshRoot = findChatGptRoot()
         if (freshRoot == null || freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
             freshRoot?.recycle()
             clearPendingAction()
@@ -1325,7 +1325,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             deferPendingSend(id, "ASSISTANT_STILL_GENERATING")
             return
         }
-        val root = rootInActiveWindow
+        val root = findChatGptRoot()
         if (root == null || root.packageName?.toString() != CHATGPT_PACKAGE) {
             root?.recycle()
             deferPendingSend(id, "CHATGPT_ROOT_UNAVAILABLE")
@@ -1360,7 +1360,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
 
-        val sendRoot = rootInActiveWindow
+        val sendRoot = findChatGptRoot()
         if (sendRoot == null || sendRoot.packageName?.toString() != CHATGPT_PACKAGE) {
             sendRoot?.recycle()
             deferPendingSend(id, "SEND_ROOT_UNAVAILABLE")
@@ -1471,6 +1471,25 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     // Consumes the supplied root and returns the matching node, if any.
+    // ChatGPT can expose its composer in a non-active application window
+    // (for example while the keyboard/IME owns the active window). Prefer the
+    // active ChatGPT root, then inspect accessible windows for ChatGPT itself.
+    // Returned roots are owned by the caller and must be recycled.
+    private fun findChatGptRoot(): AccessibilityNodeInfo? {
+        val active = rootInActiveWindow
+        if (active != null) {
+            if (active.packageName?.toString() == CHATGPT_PACKAGE) return active
+            active.recycle()
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return null
+        for (window in windows) {
+            val candidate = try { window.root } catch (_: Exception) { null } ?: continue
+            if (candidate.packageName?.toString() == CHATGPT_PACKAGE) return candidate
+            candidate.recycle()
+        }
+        return null
+    }
+
     private fun findNode(
         root: AccessibilityNodeInfo,
         predicate: (AccessibilityNodeInfo) -> Boolean
