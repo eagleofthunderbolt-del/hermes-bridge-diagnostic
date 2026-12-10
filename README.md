@@ -47,7 +47,7 @@ GitHub Actions builds a debug APK using JDK 17, Gradle 8.9 and Android SDK 35. T
 The intended test device is a Samsung Galaxy Tab A7 (SM-T505N) running Android 12. Its working hardware profile, compatibility constraints, and empirically tuned HERMES timing baseline are documented in [docs/device-profile-sm-t505n.md](docs/device-profile-sm-t505n.md). Physical-device behavior must still be confirmed by testing on the tablet.
 
 
-## Diagnostic retention and storage safety (0.5.13)
+## Diagnostic retention and storage safety (0.5.13–0.5.14)
 
 - Routine diagnostic records expire after 7 days.
 - Important failure/error/unconfirmed/interruption records are eligible to remain for up to 30 days.
