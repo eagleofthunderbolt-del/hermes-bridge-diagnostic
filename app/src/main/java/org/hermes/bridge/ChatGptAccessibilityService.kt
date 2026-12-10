@@ -237,6 +237,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putBoolean("context_continue_clicked", false).apply()
             return
         }
+        // Remember that a context barrier exists even if its button is not
+        // immediately clickable. Action results must never fall back into the old chat.
+        if (!prefs.getBoolean("context_handoff_pending", false)) {
+            prefs.edit()
+                .putBoolean("context_handoff_pending", true)
+                .putBoolean("context_handoff_action_clicked", false)
+                .putLong("context_handoff_click_time", System.currentTimeMillis())
+                .apply()
+        }
         if (prefs.getBoolean("context_continue_clicked", false)) {
             button?.recycle()
             return
@@ -258,6 +267,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit()
                 .putBoolean("context_continue_clicked", true)
                 .putBoolean("context_handoff_pending", true)
+                .putBoolean("context_handoff_action_clicked", true)
                 .putLong("context_handoff_click_time", System.currentTimeMillis())
                 .apply()
         }
@@ -319,6 +329,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 .remove("pending_action_submit_time")
                 .remove("pending_action_detected_time")
             .putBoolean("context_handoff_pending", false)
+            .putBoolean("context_handoff_action_clicked", false)
             .putBoolean("context_continue_clicked", false)
             .remove("context_handoff_click_time").apply()
             recordEvent(System.currentTimeMillis(), "ACTION_SEND_UNCONFIRMED", CHATGPT_PACKAGE,
@@ -362,7 +373,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 "id=" + requestId + " result_saved=true")
             return
         } else if (prefs.getBoolean("context_handoff_pending", false)) {
-            prefs.edit().putBoolean("context_handoff_pending", false).apply()
+            prefs.edit()
+                .putBoolean("context_handoff_pending", false)
+                .putBoolean("context_handoff_action_clicked", false)
+                .remove("context_handoff_click_time")
+                .apply()
         }
 
         val activeRootForComposer = rootInActiveWindow
@@ -422,6 +437,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private fun resumePendingContextHandoff(captured: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (!prefs.getBoolean("context_handoff_pending", false) ||
+            !prefs.getBoolean("context_handoff_action_clicked", false) ||
             prefs.getString("pending_action_stage", "") != "WAITING_NEW_CHAT") return
 
         val id = prefs.getString("pending_action_id", null) ?: return
