@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge 0.5.16"
+            text = "HERMES Bridge 0.5.17"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -217,7 +217,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.5.16")
+            appendLine("HERMES Bridge 0.5.17")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
