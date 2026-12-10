@@ -9,8 +9,8 @@ android {
         applicationId = "org.hermes.bridge"
         minSdk = 26
         targetSdk = 32
-        versionCode = 7
-        versionName = "0.4.0"
+        versionCode = 8
+        versionName = "0.4.1"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
