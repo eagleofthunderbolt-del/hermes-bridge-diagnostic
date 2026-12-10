@@ -1,6 +1,7 @@
 package org.hermes.bridge
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -9,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Button
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -40,7 +42,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge 0.5.11"
+            text = "HERMES Bridge 0.5.12"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -61,21 +63,47 @@ class MainActivity : Activity() {
             setOnClickListener { copyAllLogs() }
         }
         val clear = Button(this).apply {
-            text = "Clear captured text and diagnostics"
+            text = "Clear diagnostics…"
             setOnClickListener {
-                val paused = isMonitoringPaused()
-                getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
-                    .edit().clear()
-                    .putBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, paused)
-                    .apply()
-                metadata.text = "No diagnostic event captured yet."
-                captured.text = "No ChatGPT text captured yet."
-                nodeReport.text = "No node details captured yet."
-                eventHistory.text = "No accessibility events recorded yet."
-                eventSummary.text = "Counters reset."
-                refreshDiagnostics()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Clear diagnostic history?")
+                    .setMessage("This permanently clears the saved action history, event history, captured text, and counters. Copy the logs first if you need them.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear") { _, _ ->
+                        val paused = isMonitoringPaused()
+                        getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+                            .edit().clear()
+                            .putBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, paused)
+                            .apply()
+                        metadata.text = "No diagnostic event captured yet."
+                        captured.text = "No ChatGPT text captured yet."
+                        nodeReport.text = "No node details captured yet."
+                        eventHistory.text = "No accessibility events recorded yet."
+                        eventSummary.text = "Counters reset."
+                        refreshDiagnostics()
+                    }
+                    .show()
             }
         }
+
+        val buttonGrid = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, 12)
+        }
+        fun addButtonRow(first: Button, second: Button) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val firstParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            firstParams.setMargins(0, 4, 6, 4)
+            val secondParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            secondParams.setMargins(6, 4, 0, 4)
+            row.addView(first, firstParams)
+            row.addView(second, secondParams)
+            buttonGrid.addView(row, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        addButtonRow(monitoringButton, settings)
+        addButtonRow(copy, clear)
 
         val metaTitle = sectionTitle("Latest capture diagnostics")
         metadata = bodyText()
@@ -89,10 +117,7 @@ class MainActivity : Activity() {
         layout.addView(title)
         layout.addView(status)
         layout.addView(explain)
-        layout.addView(monitoringButton)
-        layout.addView(settings)
-        layout.addView(copy)
-        layout.addView(clear)
+        layout.addView(buttonGrid)
         layout.addView(sectionTitle("Background and event summary"))
         layout.addView(eventSummary)
         layout.addView(metaTitle)
@@ -169,7 +194,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.5.11")
+            appendLine("HERMES Bridge 0.5.12")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
