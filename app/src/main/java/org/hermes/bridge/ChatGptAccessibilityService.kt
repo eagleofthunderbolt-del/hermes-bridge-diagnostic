@@ -167,9 +167,81 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recordEvent(timestamp, eventName, eventPackage, "EMPTY_CAPTURE nodes=" + visited)
         }
 
+        // Handle ChatGPT's explicit context-limit transition before normal tool actions.
+        processContextLimitContinuation()
+
         // First real HERMES round-trip: a tiny, explicit local-tool allowlist.
         // Only DEVICE_TIME is accepted; no shell, network, file, or arbitrary commands.
         processHermesAction(captured)
+    }
+
+
+    // Click only ChatGPT's exact context-limit action. This is intentionally not
+    // a generic dialog/button clicker: unrelated prompts and buttons are ignored.
+    private fun processContextLimitContinuation() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var button: AccessibilityNodeInfo? = null
+        var phraseVisible = false
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            if (node.packageName?.toString() == CHATGPT_PACKAGE) {
+                val label = (node.text?.toString() ?: "") + " " +
+                    (node.contentDescription?.toString() ?: "")
+                val normalized = label.trim().lowercase(Locale.ROOT)
+                if (normalized.contains("continue in a new chat")) {
+                    phraseVisible = true
+                    if (node.isClickable && node.isVisibleToUser) {
+                        button = node
+                        while (queue.isNotEmpty()) queue.removeFirst().recycle()
+                        break
+                    }
+                }
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i)
+                    if (child != null) {
+                        if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
+                        else child.recycle()
+                    }
+                }
+            }
+            if (button !== node) node.recycle()
+        }
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
+
+        if (!phraseVisible) {
+            prefs.edit().putBoolean("context_continue_clicked", false).apply()
+            return
+        }
+        if (prefs.getBoolean("context_continue_clicked", false)) {
+            button?.recycle()
+            return
+        }
+        val selected = button
+        if (selected == null) {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
+                CHATGPT_PACKAGE, "exact_button_text_visible=true")
+            return
+        }
+        val bounds = Rect()
+        selected.getBoundsInScreen(bounds)
+        val clicked = try {
+            selected.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } finally {
+            selected.recycle()
+        }
+        if (clicked) {
+            prefs.edit().putBoolean("context_continue_clicked", true).apply()
+        }
+        recordEvent(System.currentTimeMillis(),
+            if (clicked) "CONTEXT_CONTINUE_CLICKED" else "CONTEXT_CONTINUE_CLICK_FAILED",
+            CHATGPT_PACKAGE, "bounds=${bounds.flattenToString()}")
     }
 
     private fun processHermesAction(captured: String) {
