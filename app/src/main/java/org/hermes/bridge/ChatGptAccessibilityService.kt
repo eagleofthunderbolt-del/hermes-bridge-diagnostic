@@ -337,6 +337,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putBoolean("context_continue_clicked", false).apply()
             return
         }
+        // The phrase can also appear in ordinary conversation history. Do not
+        // create a handoff or snapshot unless an exact, clickable UI control exists.
+        val selected = button
+        if (selected == null) {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
+                CHATGPT_PACKAGE, "exact_button_text_visible=true")
+            return
+        }
         // Remember that a context barrier exists even if its button is not
         // immediately clickable. Action results must never fall back into the old chat.
         if (!prefs.getBoolean("context_handoff_pending", false)) {
@@ -355,13 +363,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 .apply()
         }
         if (prefs.getBoolean("context_continue_clicked", false)) {
-            button?.recycle()
-            return
-        }
-        val selected = button
-        if (selected == null) {
-            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
-                CHATGPT_PACKAGE, "exact_button_text_visible=true")
+            selected.recycle()
             return
         }
         val bounds = Rect()
