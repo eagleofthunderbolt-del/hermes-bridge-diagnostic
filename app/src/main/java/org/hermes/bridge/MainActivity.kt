@@ -28,6 +28,8 @@ class MainActivity : Activity() {
     private lateinit var nodeReport: TextView
     private lateinit var eventHistory: TextView
     private lateinit var eventSummary: TextView
+    private lateinit var nightModeButton: Button
+    private lateinit var rootLayout: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,7 +38,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "Odin 0.6.7"
+            text = "Odin 0.6.8"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -70,6 +72,14 @@ class MainActivity : Activity() {
                         refreshDiagnostics()
                     }
                 }
+            }
+        }
+        nightModeButton = Button(this).apply {
+            setOnClickListener {
+                val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+                val dark = !prefs.getBoolean("ui_dark_mode", false)
+                prefs.edit().putBoolean("ui_dark_mode", dark).apply()
+                applyUiTheme()
             }
         }
         monitoringButton = Button(this).apply {
@@ -127,8 +137,10 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
-        addButtonRow(monitoringButton, settings)
-        addButtonRow(updateButton, refreshButton)
+        addButtonRow(monitoringButton, nightModeButton)
+        addButtonRow(settings, updateButton)
+        addButtonRow(refreshButton, copy)
+        buttonGrid.addView(clear)
         addButtonRow(copy, clear)
 
         val metaTitle = sectionTitle("Latest capture diagnostics")
@@ -140,6 +152,7 @@ class MainActivity : Activity() {
         eventSummary = bodyText()
         eventHistory = bodyText()
 
+        rootLayout = layout
         layout.addView(title)
         layout.addView(status)
         layout.addView(explain)
@@ -156,7 +169,33 @@ class MainActivity : Activity() {
         layout.addView(eventHistory)
 
         setContentView(ScrollView(this).apply { addView(layout) })
+        applyUiTheme()
         refreshDiagnostics()
+    }
+
+    private fun applyUiTheme() {
+        val dark = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+            .getBoolean("ui_dark_mode", false)
+        nightModeButton.text = if (dark) "Use light mode" else "Use night mode"
+        val background = if (dark) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.rgb(250, 250, 250)
+        val foreground = if (dark) android.graphics.Color.rgb(240, 240, 240) else android.graphics.Color.rgb(28, 28, 28)
+        val buttonBackground = if (dark) android.graphics.Color.rgb(48, 48, 48) else android.graphics.Color.rgb(225, 225, 225)
+        fun style(view: android.view.View) {
+            when (view) {
+                is TextView -> view.setTextColor(foreground)
+                is Button -> {
+                    view.setTextColor(foreground)
+                    view.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(buttonBackground)
+                        cornerRadius = 12f * resources.displayMetrics.density
+                    }
+                }
+            }
+            if (view is ViewGroup) for (i in 0 until view.childCount) style(view.getChildAt(i))
+        }
+        rootLayout.setBackgroundColor(background)
+        style(rootLayout)
+        (rootLayout.parent as? ScrollView)?.setBackgroundColor(background)
     }
 
     private fun isMonitoringPaused(): Boolean =
@@ -247,7 +286,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("Odin 0.6.7")
+            appendLine("Odin 0.6.8")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
