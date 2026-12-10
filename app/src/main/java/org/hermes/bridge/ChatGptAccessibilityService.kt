@@ -1016,15 +1016,18 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 schedulePendingSend(delayMs)
             }
             draft.isBlank() -> {
-                clearPendingAction()
-                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERY_RETRY", CHATGPT_PACKAGE,
-                    "id=$id reason=RESULT_NOT_PRESENT")
+                // Keep the result durable. A transiently empty composer does not
+                // prove the result was inserted, and must never erase the pending job.
+                prefs.edit().putString("pending_action_stage", "BLOCKED_USER_DRAFT").apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERY_WAITING", CHATGPT_PACKAGE,
+                    "id=$id reason=RESULT_NOT_PRESENT pending_result_preserved=true")
             }
             else -> {
-                rememberProcessedAction(id)
-                clearPendingAction()
+                // The composer belongs to the user. Preserve both their draft and
+                // Odin's result; resume only after the composer is empty or matches.
+                prefs.edit().putString("pending_action_stage", "BLOCKED_USER_DRAFT").apply()
                 recordEvent(System.currentTimeMillis(), "ACTION_BLOCKED", CHATGPT_PACKAGE,
-                    "id=$id reason=RECOVERY_FOUND_DIFFERENT_DRAFT")
+                    "id=$id reason=RECOVERY_FOUND_DIFFERENT_DRAFT pending_result_preserved=true user_draft_untouched=true")
             }
         }
     }
