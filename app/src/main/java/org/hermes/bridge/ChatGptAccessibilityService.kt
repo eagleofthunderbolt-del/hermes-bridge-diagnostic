@@ -445,7 +445,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val detectedAt = System.currentTimeMillis()
         prefs.edit().putLong("pending_action_detected_time", detectedAt).apply()
         recordEvent(detectedAt, "ACTION_DETECTED", CHATGPT_PACKAGE,
-            "id=" + requestId + " tool=DEVICE_TIME")
+            "id=" + requestId + " tool=" + tool)
 
         // If ChatGPT has reached its context limit, do not write into the old
         // conversation. Persist the exact result and wait for the new-chat handoff.
