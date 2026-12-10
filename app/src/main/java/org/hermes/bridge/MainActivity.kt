@@ -36,12 +36,12 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "Odin 0.6.4"
+            text = "Odin 0.6.5"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "Odin monitors ChatGPT accessibility events but retains only explicit Odin action markers, exact context-handoff controls, and operational metadata needed for verification. Ordinary conversation text and full accessibility-node dumps are not stored. It accepts allowlisted DEVICE_TIME, DIAGNOSTICS, and UPDATE_SELF actions, checks that the composer is empty, and returns results to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. Promotional Astra/Pro banners are ignored. For context continuation, Odin requires the exact clickable Continue in a new chat control and sends resume-odin with a compact structured snapshot of Odin's task state, not a transcript dump. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to explicit update checks. Pause stops monitoring."
+            text = "Odin monitors ChatGPT accessibility events but retains only explicit Odin action markers, exact context-handoff controls, and operational metadata needed for verification. Ordinary conversation text and full accessibility-node dumps are not stored. It accepts allowlisted DEVICE_TIME, DEVICE_STATUS, DIAGNOSTICS, and UPDATE_SELF actions, checks that the composer is empty, and returns results to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. Promotional Astra/Pro banners are ignored. For context continuation, Odin requires the exact clickable Continue in a new chat control and sends resume-odin with a compact structured snapshot of Odin's task state, not a transcript dump. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to explicit update checks. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
