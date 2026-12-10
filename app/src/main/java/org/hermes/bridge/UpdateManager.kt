@@ -1,10 +1,6 @@
 package org.hermes.bridge
 
 import android.app.PendingIntent
-import android.app.job.JobInfo
-import android.app.job.JobParameters
-import android.app.job.JobScheduler
-import android.app.job.JobService
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -35,24 +31,10 @@ object UpdateManager {
     private const val MANIFEST_URL =
         "https://github.com/$REPOSITORY/releases/latest/download/hermes-update.json"
     private const val PREFS = ChatGptAccessibilityService.PREFS_NAME
-    private const val JOB_ID = 51718
-    private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
     private const val APK_FILE = "hermes-update.apk"
     private const val APK_PART_FILE = "hermes-update.apk.part"
 
     data class CheckResult(val message: String, val updateReady: Boolean = false)
-
-    fun schedulePeriodicChecks(context: Context) {
-        val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-        if (scheduler.getPendingJob(JOB_ID) != null) return
-        val component = ComponentName(context, HermesUpdateJobService::class.java)
-        val job = JobInfo.Builder(JOB_ID, component)
-            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-            .setPersisted(true)
-            .setPeriodic(CHECK_INTERVAL_MS)
-            .build()
-        scheduler.schedule(job)
-    }
 
     fun checkForUpdate(context: Context, callback: (CheckResult) -> Unit) {
         val appContext = context.applicationContext
@@ -182,7 +164,7 @@ object UpdateManager {
     fun recoverAfterUpdate(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val phase = prefs.getString("updater_phase", "").orEmpty()
-        if (phase.isBlank()) return "Automatic update checks run about every 6 hours when Android permits."
+        if (phase.isBlank()) return "No update check has been requested. Use the explicit Update Odin action."
         val currentCode = installedVersionCode(context)
         val targetCode = prefs.getLong("updater_target_version_code", -1L)
         val targetName = prefs.getString("updater_target_version_name", "").orEmpty()
@@ -303,15 +285,6 @@ object UpdateManager {
 
     private fun packageVersionCode(info: PackageInfo): Long =
         if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
-}
-
-class HermesUpdateJobService : JobService() {
-    override fun onStartJob(params: JobParameters): Boolean {
-        UpdateManager.checkForUpdate(applicationContext) { jobFinished(params, false) }
-        return true
-    }
-
-    override fun onStopJob(params: JobParameters): Boolean = true
 }
 
 class HermesInstallStatusReceiver : BroadcastReceiver() {
