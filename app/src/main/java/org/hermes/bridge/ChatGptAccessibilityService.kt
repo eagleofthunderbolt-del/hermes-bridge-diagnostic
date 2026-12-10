@@ -20,6 +20,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var scheduledPendingSendId: String? = null
     private var pendingSendRunnable: Runnable? = null
+    private companion object {
+        const val ACCESSIBILITY_BATCH_DELAY_MS = 180L
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -33,35 +36,67 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
     }
 
+    // Accessibility can emit many content-change callbacks for one visual update.
+    // Coalesce them into one bounded scan instead of traversing the UI tree per callback.
+    private var pendingAccessibilityPackage = ""
+    private var pendingAccessibilityType = 0
+    private var pendingAccessibilityCount = 0
+    private var pendingOtherEventCount = 0
+    private var pendingAccessibilityRunnable: Runnable? = null
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        val eventPackage = event.packageName?.toString().orEmpty()
+        if (eventPackage != CHATGPT_PACKAGE) {
+            // Other apps are deliberately ignored. Do not query the active window or
+            // write diagnostic history for every unrelated system callback.
+            pendingOtherEventCount++
+            if (pendingOtherEventCount >= 20) {
+                val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                prefs.edit().putInt(
+                    "other_event_count",
+                    prefs.getInt("other_event_count", 0) + pendingOtherEventCount
+                ).apply()
+                pendingOtherEventCount = 0
+            }
+            return
+        }
 
+        pendingAccessibilityPackage = eventPackage
+        pendingAccessibilityType = event.eventType
+        pendingAccessibilityCount++
+        if (pendingAccessibilityRunnable != null) return
+
+        val task = Runnable {
+            pendingAccessibilityRunnable = null
+            val packageName = pendingAccessibilityPackage
+            val eventType = pendingAccessibilityType
+            val batchCount = pendingAccessibilityCount
+            pendingAccessibilityCount = 0
+            processAccessibilityUpdate(packageName, eventType, batchCount)
+        }
+        pendingAccessibilityRunnable = task
+        mainHandler.postDelayed(task, ACCESSIBILITY_BATCH_DELAY_MS)
+    }
+
+    private fun processAccessibilityUpdate(
+        eventPackage: String,
+        eventType: Int,
+        eventBatchCount: Int
+    ) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         // Pausing stops all diagnostic processing and event-history collection.
         if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) return
 
-        val eventPackage = event.packageName?.toString().orEmpty()
         val eventTime = System.currentTimeMillis()
-        if (eventPackage != CHATGPT_PACKAGE) {
-            // Read only the active window's package name; never inspect its content.
-            val activeRoot = rootInActiveWindow
-            val activeRootPackage = activeRoot?.packageName?.toString().orEmpty()
-            activeRoot?.recycle()
-            incrementCounter("other_event_count")
-            recordEvent(
-                eventTime,
-                eventTypeName(event.eventType),
-                eventPackage,
-                "IGNORED_NON_CHATGPT_EVENT activeRootPackage=" +
-                    (activeRootPackage.ifEmpty { "NONE" })
-            )
-            return
-        }
-
-        incrementCounter("chatgpt_event_count")
+        prefs.edit()
+            .putInt("chatgpt_event_count", prefs.getInt("chatgpt_event_count", 0) + eventBatchCount)
+            .putInt("coalesced_event_count", prefs.getInt("coalesced_event_count", 0) +
+                (eventBatchCount - 1).coerceAtLeast(0))
+            .apply()
         val root = rootInActiveWindow
         if (root == null) {
-            recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "NO_ACTIVE_ROOT")
+            recordEvent(eventTime, eventTypeName(eventType), eventPackage, "NO_ACTIVE_ROOT")
             return
         }
         val rootPackage = root.packageName?.toString().orEmpty()
@@ -153,10 +188,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val previousText = prefs.getString("latest_text", null)
             if (captured == previousText) {
                 val duplicateCount = prefs.getInt("duplicate_capture_count", 0) + 1
-                prefs.edit().putInt("duplicate_capture_count", duplicateCount).apply()
-                if (duplicateCount == 1 || duplicateCount % 25 == 0) {
-                    recordEvent(timestamp, eventName, eventPackage,
-                        "DUPLICATE_CONTENT total=" + duplicateCount + " nodes=" + visited)
+                // Persist this counter in batches; repeated identical UI callbacks are common.
+                if (duplicateCount == 1 || duplicateCount % 10 == 0) {
+                    prefs.edit().putInt("duplicate_capture_count", duplicateCount).apply()
                 }
             } else {
                 prefs.edit()
@@ -166,14 +200,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     .putLong("latest_capture_time", timestamp)
                     .apply()
                 incrementCounter("capture_count")
-                recordEvent(timestamp, eventName, eventPackage, "CAPTURED_NEW_CONTENT root=" + rootPackage + " nodes=" + visited + " editable=" + editableNodes)
             }
-        } else {
-            recordEvent(timestamp, eventName, eventPackage, "EMPTY_CAPTURE nodes=" + visited)
         }
 
-        // Context handoff is initiated before processing the action marker from the old chat.
-        processContextLimitContinuation()
+        // Only perform the additional context-limit tree scan when its exact UI phrase
+        // is present, or when a saved handoff is already active.
+        val contextHandoffPending = prefs.getBoolean("context_handoff_pending", false)
+        if (captured.contains("continue in a new chat", ignoreCase = true) || contextHandoffPending) {
+            processContextLimitContinuation()
+        }
         verifyPendingAction(captured)
         recoverPendingDraft(350L)
 
