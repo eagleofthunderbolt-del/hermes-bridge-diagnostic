@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var eventHistory: TextView
     private lateinit var eventSummary: TextView
     private lateinit var nightModeButton: Button
+    private lateinit var heartbeatButton: Button
     private lateinit var rootLayout: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,12 +39,12 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "Odin 0.6.8"
+            text = "Odin 0.6.9"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "Odin monitors ChatGPT accessibility events but retains only explicit Odin action markers, exact context-handoff controls, and operational metadata needed for verification. Ordinary conversation text and full accessibility-node dumps are not stored. It accepts allowlisted DEVICE_TIME, DEVICE_STATUS, DIAGNOSTICS, and UPDATE_SELF actions, checks that the composer is empty, and returns results to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. Promotional Astra/Pro banners are ignored. For context continuation, Odin requires the exact clickable Continue in a new chat control, retries that exact control on a bounded two-second schedule, and sends resume-odin with a compact structured snapshot of Odin's task state, not a transcript dump. Odin also sends a short heartbeat to this ChatGPT conversation every ten minutes when ChatGPT is foregrounded, idle, and its composer is empty; missed heartbeats are deferred rather than overwriting a draft. Android may delay delivery while the service or app is inactive. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to explicit update checks. Pause stops monitoring."
+            text = "Odin monitors ChatGPT accessibility events but retains only explicit Odin action markers, exact context-handoff controls, and operational metadata needed for verification. Ordinary conversation text and full accessibility-node dumps are not stored. It accepts allowlisted DEVICE_TIME, DEVICE_STATUS, DIAGNOSTICS, and UPDATE_SELF actions, checks that the composer is empty, and returns results to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. Promotional Astra/Pro banners are ignored. For context continuation, Odin requires the exact clickable Continue in a new chat control, retries that exact control on a bounded two-second schedule, and sends resume-odin with a compact structured snapshot of Odin's task state, not a transcript dump. Optional heartbeat messages are OFF by default. You can enable or disable them with the Heartbeat button; when enabled, Odin sends one every ten minutes only while ChatGPT is foregrounded, idle, and its composer is empty. Android may delay delivery while the service or app is inactive. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to explicit update checks. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
@@ -84,6 +85,18 @@ class MainActivity : Activity() {
         }
         monitoringButton = Button(this).apply {
             setOnClickListener { toggleMonitoring() }
+        }
+        heartbeatButton = Button(this).apply {
+            setOnClickListener {
+                val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+                val enabled = !prefs.getBoolean("heartbeat_enabled", false)
+                prefs.edit().putBoolean("heartbeat_enabled", enabled).apply()
+                sendBroadcast(Intent(ChatGptAccessibilityService.ACTION_HEARTBEAT_SETTING_CHANGED).setPackage(packageName))
+                refreshDiagnostics()
+                Toast.makeText(this@MainActivity,
+                    if (enabled) "Heartbeat enabled" else "Heartbeat disabled",
+                    Toast.LENGTH_SHORT).show()
+            }
         }
         val copy = Button(this).apply {
             text = "Copy all diagnostic logs"
@@ -139,8 +152,7 @@ class MainActivity : Activity() {
         }
         addButtonRow(monitoringButton, nightModeButton)
         addButtonRow(settings, updateButton)
-        addButtonRow(refreshButton, copy)
-        buttonGrid.addView(clear)
+        addButtonRow(heartbeatButton, refreshButton)
         addButtonRow(copy, clear)
 
         val metaTitle = sectionTitle("Latest capture diagnostics")
@@ -177,6 +189,8 @@ class MainActivity : Activity() {
         val dark = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
             .getBoolean("ui_dark_mode", false)
         nightModeButton.text = if (dark) "Use light mode" else "Use night mode"
+        heartbeatButton.text = if (getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+            .getBoolean("heartbeat_enabled", false)) "Disable heartbeat" else "Enable heartbeat"
         val background = if (dark) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.rgb(250, 250, 250)
         val foreground = if (dark) android.graphics.Color.rgb(240, 240, 240) else android.graphics.Color.rgb(28, 28, 28)
         val buttonBackground = if (dark) android.graphics.Color.rgb(48, 48, 48) else android.graphics.Color.rgb(225, 225, 225)
@@ -258,6 +272,7 @@ class MainActivity : Activity() {
             appendLine("Retention: routine logs 7 days; important failures 30 days; hard budget 1 MB")
             appendLine("Updater status: " + prefs.getString("updater_status", "No update request yet"))
             appendLine("Updater phase: " + prefs.getString("updater_phase", "IDLE"))
+            appendLine("Heartbeat: " + if (prefs.getBoolean("heartbeat_enabled", false)) "ENABLED" else "DISABLED")
             appendLine("ChatGPT events with no active root: ").append(prefs.getInt("no_active_root_count", 0))
             append("ChatGPT events rejected because root was another package: ")
                 .append(prefs.getInt("rejected_root_count", 0))
