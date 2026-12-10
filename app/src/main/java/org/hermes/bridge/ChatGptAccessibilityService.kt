@@ -626,6 +626,19 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val pendingId = prefs.getString("pending_action_id", null)
         val report = buildString {
             append("Odin diagnostics\n")
+            append("Snapshot note: this report is assembled before its own message is delivered; its own delivery events appear in the next report.\n")
+            append("Heartbeat enabled: ").append(prefs.getBoolean("heartbeat_enabled", true)).append('\n')
+            append("Heartbeat due: ").append(prefs.getBoolean("heartbeat_due", false)).append('\n')
+            append("Heartbeat last verified: ").append(
+                if (prefs.getLong("heartbeat_last_verified_time", 0L) > 0L)
+                    formatTimestamp(prefs.getLong("heartbeat_last_verified_time", 0L)) else "never"
+            ).append('\n')
+            append("Heartbeat next due: ").append(
+                if (prefs.getLong("heartbeat_next_due_time", 0L) > 0L)
+                    formatTimestamp(prefs.getLong("heartbeat_next_due_time", 0L)) else "not scheduled"
+            ).append('\n')
+            append("Context handoff pending: ").append(prefs.getBoolean("context_handoff_pending", false)).append('\n')
+            append("Context handoff retries: ").append(prefs.getInt("context_handoff_retry_count", 0)).append('\n')
             append("Monitoring: ").append(if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) "PAUSED" else "RUNNING").append('\n')
             append("Service enabled: ").append(isEnabled(this@ChatGptAccessibilityService)).append('\n')
             append("ChatGPT events: ").append(prefs.getInt("chatgpt_event_count", 0)).append('\n')
@@ -1496,7 +1509,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val eventRecords = loadRecords("event_history_records", "event_history", MAX_EVENT_RECORDS)
         val actionRecords = loadRecords("action_history_records", "action_history", MAX_ACTION_RECORDS)
-        if (type.startsWith("ACTION_") || type.startsWith("CONTEXT_CONTINUE_")) {
+        if (type.startsWith("ACTION_") || type.startsWith("CONTEXT_CONTINUE_") ||
+            type.startsWith("CONTEXT_HANDOFF_") || type.startsWith("HEARTBEAT_")) {
             actionRecords.add(record)
         }
         eventRecords.add(record)
