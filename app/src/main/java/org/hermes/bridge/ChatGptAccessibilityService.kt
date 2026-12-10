@@ -266,85 +266,83 @@ class ChatGptAccessibilityService : AccessibilityService() {
             var chosenBounds = "none"
             val sendRoot = rootInActiveWindow
             if (sendRoot != null && sendRoot.packageName?.toString() == CHATGPT_PACKAGE) {
-                val labelled = findNode(sendRoot) { node ->
-                    val label = (node.contentDescription?.toString() ?: node.text?.toString())
-                        ?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                    node.isClickable && node.isVisibleToUser &&
-                        label in setOf("send", "send message", "send prompt")
-                }
-                if (labelled != null) {
-                    val b = Rect()
-                    labelled.getBoundsInScreen(b)
-                    chosenBounds = "${b.left},${b.top},${b.right},${b.bottom}"
-                    submitted = try {
-                        labelled.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    } finally {
-                        labelled.recycle()
-                    }
-                    if (submitted) submitMethod = "LABELLED_ACCESSIBILITY_CLICK"
-                } else {
-                    val density = resources.displayMetrics.density
-                    val rowHeight = composerBounds.height().coerceAtLeast((40 * density).toInt())
-                    val horizontalCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                    val verticalCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                    val queue = ArrayDeque<AccessibilityNodeInfo>()
-                    queue.add(sendRoot)
-                    while (queue.isNotEmpty()) {
-                        val node = queue.removeFirst()
-                        if (node.packageName?.toString() == CHATGPT_PACKAGE) {
-                            if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
-                                val b = Rect()
-                                node.getBoundsInScreen(b)
-                                val smallControl = b.width() in 1..(rowHeight * 3) &&
-                                    b.height() in 1..(rowHeight * 2)
-                                val verticalAligned = kotlin.math.abs(
-                                    (b.centerY() - composerBounds.centerY())
-                                ) <= rowHeight
-                                val horizontalAligned = b.centerX() >= composerBounds.left - rowHeight &&
-                                    b.centerX() <= composerBounds.right + rowHeight
-                                if (smallControl && verticalAligned &&
-                                    b.centerX() >= composerBounds.centerX()) {
-                                    horizontalCandidates.add(Pair(node, b))
-                                    continue
-                                }
-                                if (smallControl && horizontalAligned &&
-                                    b.centerY() > composerBounds.centerY() &&
-                                    b.top <= composerBounds.bottom + rowHeight * 2) {
-                                    verticalCandidates.add(Pair(node, b))
-                                    continue
-                                }
+                val density = resources.displayMetrics.density
+                val rowHeight = composerBounds.height().coerceAtLeast((40 * density).toInt())
+                val labelledCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+                val horizontalCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+                val verticalCandidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+                val queue = ArrayDeque<AccessibilityNodeInfo>()
+                queue.add(sendRoot)
+                while (queue.isNotEmpty()) {
+                    val node = queue.removeFirst()
+                    if (node.packageName?.toString() == CHATGPT_PACKAGE) {
+                        if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
+                            val b = Rect()
+                            node.getBoundsInScreen(b)
+                            val label = (node.contentDescription?.toString() ?: node.text?.toString())
+                                ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                            if (label in setOf("send", "send message", "send prompt")) {
+                                labelledCandidates.add(Pair(node, b))
+                                continue
                             }
-                            for (i in 0 until node.childCount) {
-                                val child = node.getChild(i)
-                                if (child != null) {
-                                    if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
-                                    else child.recycle()
-                                }
+                            val smallControl = b.width() in 1..(rowHeight * 3) &&
+                                b.height() in 1..(rowHeight * 2)
+                            val verticalAligned = kotlin.math.abs(
+                                b.centerY() - composerBounds.centerY()
+                            ) <= rowHeight
+                            val horizontalAligned = b.centerX() >= composerBounds.left - rowHeight &&
+                                b.centerX() <= composerBounds.right + rowHeight
+                            if (smallControl && verticalAligned &&
+                                b.centerX() >= composerBounds.centerX()) {
+                                horizontalCandidates.add(Pair(node, b))
+                                continue
+                            }
+                            if (smallControl && horizontalAligned &&
+                                b.centerY() > composerBounds.centerY() &&
+                                b.top <= composerBounds.bottom + rowHeight * 2) {
+                                verticalCandidates.add(Pair(node, b))
+                                continue
                             }
                         }
-                        node.recycle()
+                        for (i in 0 until node.childCount) {
+                            val child = node.getChild(i)
+                            if (child != null) {
+                                if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
+                                else child.recycle()
+                            }
+                        }
                     }
-                    val selected = (horizontalCandidates.minByOrNull {
+                    val retained = labelledCandidates.any { it.first === node } ||
+                        horizontalCandidates.any { it.first === node } ||
+                        verticalCandidates.any { it.first === node }
+                    if (!retained) node.recycle()
+                }
+                val selected = labelledCandidates.firstOrNull()
+                    ?: horizontalCandidates.minByOrNull {
                         kotlin.math.abs(it.second.centerX() - composerBounds.right) +
                             kotlin.math.abs(it.second.centerY() - composerBounds.centerY()) * 2
-                    }?.let { Pair(it, "GEOMETRY_HORIZONTAL") })
-                        ?: verticalCandidates.minByOrNull {
-                            kotlin.math.abs(it.second.centerY() - composerBounds.bottom) +
-                                kotlin.math.abs(it.second.centerX() - composerBounds.centerX()) * 2
-                        }?.let { Pair(it, "GEOMETRY_VERTICAL") }
-                    if (selected != null) {
-                        val pair = selected.first
-                        chosenBounds = "${pair.second.left},${pair.second.top},${pair.second.right},${pair.second.bottom}"
-                        submitted = try {
-                            pair.first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                        } finally {
-                            pair.first.recycle()
+                    }
+                    ?: verticalCandidates.minByOrNull {
+                        kotlin.math.abs(it.second.centerY() - composerBounds.bottom) +
+                            kotlin.math.abs(it.second.centerX() - composerBounds.centerX()) * 2
+                    }
+                if (selected != null) {
+                    chosenBounds = "${selected.second.left},${selected.second.top},${selected.second.right},${selected.second.bottom}"
+                    submitted = try {
+                        selected.first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    } finally {
+                        selected.first.recycle()
+                    }
+                    if (submitted) {
+                        submitMethod = when {
+                            labelledCandidates.isNotEmpty() -> "LABELLED_ACCESSIBILITY_CLICK"
+                            horizontalCandidates.contains(selected) -> "GEOMETRY_HORIZONTAL"
+                            else -> "GEOMETRY_VERTICAL"
                         }
-                        if (submitted) submitMethod = selected.second
                     }
-                    (horizontalCandidates + verticalCandidates).forEach { candidate ->
-                        if (selected?.first !== candidate) candidate.first.recycle()
-                    }
+                }
+                (labelledCandidates + horizontalCandidates + verticalCandidates).forEach {
+                    if (selected == null || it.first !== selected.first) it.first.recycle()
                 }
             }
             if (!submitted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
