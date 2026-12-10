@@ -473,11 +473,38 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     private fun processHermesAction(captured: String) {
-        val match = Regex("HERMES_ACTION: (DEVICE_TIME|DIAGNOSTICS)\\s+id=([A-Za-z0-9_-]{1,64})")
+        val match = Regex("HERMES_ACTION: (DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
             .find(captured) ?: return
         val tool = match.groupValues[1]
         val requestId = match.groupValues[2]
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (tool == "UPDATE_SELF") {
+            val processedIds = prefs.getString("processed_action_ids", "").orEmpty()
+                .split(",").filter { it.isNotBlank() }.toMutableSet()
+            if (requestId in processedIds ||
+                prefs.getString("updater_request_id", null) == requestId) return
+            if (isAssistantGenerating()) return
+            prefs.edit()
+                .putString("updater_request_id", requestId)
+                .putString("updater_phase", "CHECKING_RELEASE")
+                .putLong("updater_request_time", System.currentTimeMillis())
+                .apply()
+            recordEvent(System.currentTimeMillis(), "UPDATER_CHECK_REQUESTED", CHATGPT_PACKAGE,
+                "id=" + requestId + " source=explicit_chat_action")
+            UpdateManager.checkForUpdate(applicationContext) { result ->
+                val latest = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                latest.edit()
+                    .putString("updater_status", result.message)
+                    .putString("updater_phase", if (result.updateReady) "DOWNLOADED_AND_VERIFIED" else
+                        if (result.message.contains("up to date", true)) "UP_TO_DATE" else "CHECK_FAILED")
+                    .putLong("updater_last_check_time", System.currentTimeMillis())
+                    .apply()
+                recordEvent(System.currentTimeMillis(), "UPDATER_CHECK_FINISHED", CHATGPT_PACKAGE,
+                    "id=" + requestId + " update_ready=" + result.updateReady)
+            }
+            rememberProcessedAction(requestId)
+            return
+        }
         val processed = prefs.getString("processed_action_ids", "").orEmpty()
             .split(",").filter { it.isNotBlank() }.toMutableSet()
         if (requestId in processed ||
@@ -606,7 +633,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         // The old conversation still exposes its action marker. Its disappearance,
         // together with a blank composer in ChatGPT, is our new-chat readiness gate.
-        if (Regex("HERMES_ACTION: (?:DEVICE_TIME|DIAGNOSTICS)\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
+        if (Regex("HERMES_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=" + Regex.escape(id)).containsMatchIn(captured)) return
 
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != CHATGPT_PACKAGE) {
