@@ -843,17 +843,76 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
     private fun recordEvent(time: Long, type: String, eventPackage: String, result: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val old = prefs.getString("event_history", "").orEmpty()
         val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(time))
         val entry = stamp + " | " + type + " | package=" + eventPackage + " | " + result
-        if (type.startsWith("ACTION_") || type.startsWith("CONTEXT_CONTINUE_")) {
-            val oldActions = prefs.getString("action_history", "").orEmpty()
-            val actionEntries = (oldActions.lines().filter { it.isNotBlank() } + entry).takeLast(20)
-            prefs.edit().putString("action_history", actionEntries.joinToString("\n")).apply()
+        val record = time.toString() + "\\t" + entry
+        val retentionCutoff = time - ROUTINE_RETENTION_MS
+        val importantCutoff = time - IMPORTANT_RETENTION_MS
+
+        fun isImportant(value: String): Boolean {
+            val upper = value.uppercase(Locale.ROOT)
+            return upper.contains("FAILED") || upper.contains("ERROR") ||
+                upper.contains("UNCONFIRMED") || upper.contains("INTERRUPTED") ||
+                upper.contains("NO_ACTIVE_ROOT") || upper.contains("REJECTED_ROOT")
         }
-        val entries = (old.lines().filter { it.isNotBlank() } + entry).takeLast(40)
+        fun loadRecords(key: String, legacyKey: String, limit: Int): MutableList<String> {
+            val saved = prefs.getString(key, "").orEmpty()
+            val records = saved.lines().filter { it.contains('\\t') }.toMutableList()
+            if (records.isEmpty()) {
+                records.addAll(prefs.getString(legacyKey, "").orEmpty().lines()
+                    .filter { it.isNotBlank() }
+                    .map { time.toString() + "\\t" + it })
+            }
+            val retained = records.filter { item ->
+                val split = item.indexOf('\\t')
+                val timestamp = item.substring(0, split).toLongOrNull() ?: time
+                val text = item.substring(split + 1)
+                timestamp >= if (isImportant(text)) importantCutoff else retentionCutoff
+            }.takeLast(limit).toMutableList()
+            return retained
+        }
+
+        val eventRecords = loadRecords("event_history_records", "event_history", MAX_EVENT_RECORDS)
+        val actionRecords = loadRecords("action_history_records", "action_history", MAX_ACTION_RECORDS)
+        if (type.startsWith("ACTION_") || type.startsWith("CONTEXT_CONTINUE_")) {
+            actionRecords.add(record)
+        }
+        eventRecords.add(record)
+
+        // Enforce the storage budget on the diagnostic payload only. Pending actions,
+        // processed IDs, monitoring state, and other operational state are never pruned.
+        fun diagnosticBytes(): Int {
+            val values = listOf(
+                eventRecords.joinToString("\\n"),
+                actionRecords.joinToString("\\n"),
+                prefs.getString("latest_text", "").orEmpty(),
+                prefs.getString("latest_meta", "").orEmpty(),
+                prefs.getString("latest_nodes", "").orEmpty()
+            )
+            return values.sumOf { it.toByteArray(Charsets.UTF_8).size }
+        }
+        while (diagnosticBytes() > MAX_DIAGNOSTIC_STORAGE_BYTES &&
+            (eventRecords.isNotEmpty() || actionRecords.isNotEmpty())) {
+            val oldestEvent = eventRecords.firstOrNull()
+            val oldestAction = actionRecords.firstOrNull()
+            if (oldestEvent == null) {
+                actionRecords.removeAt(0)
+            } else if (oldestAction == null) {
+                eventRecords.removeAt(0)
+            } else {
+                val eventTime = oldestEvent.substringBefore('\\t').toLongOrNull() ?: Long.MAX_VALUE
+                val actionTime = oldestAction.substringBefore('\\t').toLongOrNull() ?: Long.MAX_VALUE
+                if (eventTime <= actionTime) eventRecords.removeAt(0) else actionRecords.removeAt(0)
+            }
+        }
+
+        val eventDisplay = eventRecords.map { it.substringAfter('\\t', it) }
+        val actionDisplay = actionRecords.map { it.substringAfter('\\t', it) }
         val edit = prefs.edit()
-            .putString("event_history", entries.joinToString("\n"))
+            .putString("event_history_records", eventRecords.joinToString("\\n"))
+            .putString("action_history_records", actionRecords.joinToString("\\n"))
+            .putString("event_history", eventDisplay.joinToString("\\n"))
+            .putString("action_history", actionDisplay.joinToString("\\n"))
             .putLong("last_service_event_time", time)
         if (eventPackage == CHATGPT_PACKAGE) edit.putLong("last_chatgpt_event_time", time)
         if (eventPackage.isNotEmpty() && eventPackage != CHATGPT_PACKAGE) {
@@ -880,6 +939,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
         private const val MAX_NODES = 600
         private const val MAX_CHARS = 16000
         private const val MAX_NODE_REPORT_CHARS = 12000
+        private const val MAX_EVENT_RECORDS = 200
+        private const val MAX_ACTION_RECORDS = 100
+        private const val MAX_DIAGNOSTIC_STORAGE_BYTES = 1024 * 1024
+        private const val ROUTINE_RETENTION_MS = 7L * 24L * 60L * 60L * 1000L
+        private const val IMPORTANT_RETENTION_MS = 30L * 24L * 60L * 60L * 1000L
 
         private fun appendValue(output: StringBuilder, seen: MutableSet<String>, value: String) {
             if (value.isEmpty() || !seen.add(value)) return
