@@ -110,22 +110,26 @@ object UpdateManager {
         }.start()
     }
 
-    fun installDownloadedUpdate(activity: MainActivity): String {
-        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun installDownloadedUpdate(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val apk = File(prefs.getString("updater_staged_apk_path", "").orEmpty())
         val targetCode = prefs.getLong("updater_staged_version_code", -1L)
-        if (!apk.isFile || targetCode <= installedVersionCode(activity)) {
+        if (!apk.isFile || targetCode <= installedVersionCode(context)) {
             return "No verified newer update is ready."
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !activity.packageManager.canRequestPackageInstalls()
+            !context.packageManager.canRequestPackageInstalls()
         ) {
             prefs.edit().putString("updater_phase", "WAITING_UNKNOWN_SOURCES_PERMISSION").apply()
             val permissionIntent = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${activity.packageName}")
             )
-            activity.startActivity(permissionIntent)
+            try {
+                context.startActivity(permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (error: Exception) {
+                return "Open Odin and tap Update Odin to finish installation: ${error.message ?: error.javaClass.simpleName}"
+            }
             return "Allow Odin to install apps from this source, then return and tap Update Odin again."
         }
 
@@ -152,10 +156,10 @@ object UpdateManager {
                     .putLong("updater_install_requested_time", System.currentTimeMillis())
                     .apply()
 
-                val callbackIntent = Intent(activity, HermesInstallStatusReceiver::class.java)
+                val callbackIntent = Intent(context, HermesInstallStatusReceiver::class.java)
                     .setAction("org.hermes.bridge.UPDATE_INSTALL_STATUS")
                 val pending = PendingIntent.getBroadcast(
-                    activity, sessionId, callbackIntent,
+                    context, sessionId, callbackIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
                 )
                 session.commit(pending.intentSender)
@@ -167,6 +171,15 @@ object UpdateManager {
             prefs.edit().putString("updater_phase", "INSTALL_STAGING_FAILED").apply()
             "Could not start installation: ${error.message ?: error.javaClass.simpleName}"
         }
+    }
+
+    fun resumeWaitingInstall(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString("updater_phase", "") != "WAITING_UNKNOWN_SOURCES_PERMISSION") return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()) return null
+        prefs.edit().putString("updater_phase", "DOWNLOADED_AND_VERIFIED").apply()
+        return installDownloadedUpdate(context)
     }
 
     fun recoverAfterUpdate(context: Context): String {
