@@ -406,9 +406,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (sendRoot != null && sendRoot.packageName?.toString() == CHATGPT_PACKAGE) {
                 val density = resources.displayMetrics.density
                 val rowHeight = composerBounds.height().coerceAtLeast((40 * density).toInt())
-                val minIcon = (24 * density).toInt()
-                val maxIcon = (64 * density).toInt()
-                val rowTolerance = (12 * density).toInt()
+                val minIcon = (20 * density).toInt()
+                val maxIcon = (120 * density).toInt()
+                val rowTolerance = (18 * density).toInt()
                 val belowTolerance = (2 * rowHeight).coerceAtLeast((72 * density).toInt())
                 val labelled = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
                 val right = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
@@ -431,7 +431,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                                 val h = bounds.height()
                                 val ratio = if (h == 0) 0f else w.toFloat() / h.toFloat()
                                 val iconLike = w in minIcon..maxIcon && h in minIcon..maxIcon &&
-                                    ratio in 0.65f..1.55f
+                                    ratio in 0.40f..2.50f
                                 val sameRow = bounds.bottom >= composerBounds.top - rowTolerance &&
                                     bounds.top <= composerBounds.bottom + rowTolerance &&
                                     kotlin.math.abs(bounds.centerY() - composerBounds.centerY()) <=
@@ -472,7 +472,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
                             kotlin.math.abs(it.second.centerX() - composerBounds.centerX()) * 2
                     }
                 candidateSummary = "labelled=" + labelled.size + ",right=" + right.size +
-                    ",left=" + left.size + ",below=" + below.size
+                    ",left=" + left.size + ",below=" + below.size +
+                    ";rightBounds=" + right.joinToString("|") { it.second.flattenToString() } +
+                    ";leftBounds=" + left.joinToString("|") { it.second.flattenToString() } +
+                    ";belowBounds=" + below.joinToString("|") { it.second.flattenToString() } +
+                    ";composerBounds=" + composerBounds.flattenToString()
                 if (selected != null) {
                     chosenBounds = selected.second.flattenToString()
                     submitted = try {
@@ -480,7 +484,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     } finally {
                         selected.first.recycle()
                     }
-                    if (submitted) submitMethod = when {
+                    if (!submitted) {
+                        submitted = dispatchTap(selected.second)
+                        if (submitted) submitMethod = "BOUNDED_GESTURE_TAP"
+                    }
+                    if (submitted && submitMethod == "NONE") submitMethod = when {
                         labelled.isNotEmpty() -> "LABELLED_ACCESSIBILITY_CLICK"
                         below.contains(selected) -> "GEOMETRY_VERTICAL_ICON"
                         rtl -> "GEOMETRY_RTL_LEFT_ICON"
@@ -518,6 +526,17 @@ class ChatGptAccessibilityService : AccessibilityService() {
                         candidateSummary + " bounds=" + chosenBounds)
             }
         }, 500L)
+    }
+
+    private fun dispatchTap(bounds: Rect): Boolean {
+        if (bounds.isEmpty) return false
+        val path = android.graphics.Path().apply {
+            moveTo(bounds.exactCenterX(), bounds.exactCenterY())
+        }
+        val gesture = android.accessibilityservice.GestureDescription.Builder()
+            .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, 80L))
+            .build()
+        return dispatchGesture(gesture, null, null)
     }
 
     // Consumes the supplied root and returns the matching node, if any.
@@ -569,6 +588,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val old = prefs.getString("event_history", "").orEmpty()
         val stamp = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(time))
         val entry = stamp + " | " + type + " | package=" + eventPackage + " | " + result
+        if (type.startsWith("ACTION_") || type.startsWith("CONTEXT_CONTINUE_")) {
+            val oldActions = prefs.getString("action_history", "").orEmpty()
+            val actionEntries = (oldActions.lines().filter { it.isNotBlank() } + entry).takeLast(20)
+            prefs.edit().putString("action_history", actionEntries.joinToString("\n")).apply()
+        }
         val entries = (old.lines().filter { it.isNotBlank() } + entry).takeLast(40)
         val edit = prefs.edit()
             .putString("event_history", entries.joinToString("\n"))
