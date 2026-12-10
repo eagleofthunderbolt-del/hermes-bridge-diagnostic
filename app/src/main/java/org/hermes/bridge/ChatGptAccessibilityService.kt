@@ -259,6 +259,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (!handoffBarrierActive) {
             verifyPendingAction(captured)
             recoverPendingDraft(350L)
+            recoverBlockedPendingDraft()
         }
         resumePendingContextHandoff(captured)
         scheduleContextHandoffRetry()
@@ -569,7 +570,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             resultRoot?.recycle()
             null
         }
-        val exactResultVisible = resultNode != null || captured.contains(result)
+        // Exclude the editable composer: matching text there is a draft, not a sent message.
+        val exactResultVisible = resultNode != null
         resultNode?.recycle()
 
         if (composerText.isBlank() && exactResultVisible) {
@@ -1111,6 +1113,46 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
     }
 
+    // Keep an Odin result durable when the user has another draft in the composer.
+    // Resume only after the composer becomes empty or already contains this exact result.
+    private fun recoverBlockedPendingDraft() {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_stage", "") != "BLOCKED_USER_DRAFT") return
+        val id = prefs.getString("pending_action_id", null) ?: return
+        val result = prefs.getString("pending_action_result", null) ?: return
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
+        val composer = findNode(root) { it.isEditable } ?: return
+        val draft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
+        val compactDraft = draft.filterNot { it.isWhitespace() }
+        val compactResult = result.filterNot { it.isWhitespace() }
+        if (compactDraft == compactResult) {
+            prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+            schedulePendingSend(350L)
+        } else if (draft.isBlank()) {
+            val freshRoot = rootInActiveWindow ?: return
+            if (freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
+                freshRoot.recycle()
+                return
+            }
+            val freshComposer = findNode(freshRoot) { it.isEditable } ?: return
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
+            }
+            val inserted = try { freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }
+                finally { freshComposer.recycle() }
+            if (inserted) {
+                prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERED", CHATGPT_PACKAGE,
+                    "id=" + id + " reason=COMPOSER_BECAME_EMPTY saved_result_restored=true")
+                schedulePendingSend(350L)
+            }
+        }
+    }
+
     private fun deferPendingSend(id: String, reason: String) {
         recordEvent(System.currentTimeMillis(), "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
             "id=" + id + " reason=" + reason)
@@ -1361,10 +1403,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (draft.isBlank()) {
                 deferPendingSend(id, "COMPOSER_EMPTY_AWAITING_VERIFICATION")
             } else {
-                rememberProcessedAction(id)
-                clearPendingAction()
+                prefs.edit()
+                    .putString("pending_action_stage", "BLOCKED_USER_DRAFT")
+                    .putString("pending_action_verification_state", "BLOCKED_BY_USER_DRAFT")
+                    .apply()
                 recordEvent(now, "ACTION_BLOCKED", CHATGPT_PACKAGE,
-                    "id=$id reason=DRAFT_MODIFIED_BY_USER resultPresent=" + draft.contains(result))
+                    "id=$id reason=DRAFT_MODIFIED_BY_USER saved_result_preserved=true")
             }
             return
         }
