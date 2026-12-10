@@ -40,12 +40,12 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "HERMES Bridge Diagnostic 0.3.2"
+            text = "HERMES Bridge 0.4.0"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
         val explain = TextView(this).apply {
-            text = "READ-ONLY diagnostic. It cannot click, type, send messages, or execute commands. Pause stops event processing and logging; Resume restarts it. Captures stay in this app's local preferences. Other apps' screen content is never inspected."
+            text = "HERMES reads visible ChatGPT text. It accepts only the explicit local DEVICE_TIME action, checks that the composer is empty, and returns the result to this same conversation. It does not run shell commands, access files, or perform network actions. Pause stops monitoring."
             textSize = 14f
             setPadding(0, 0, 0, 12)
         }
@@ -169,7 +169,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge Diagnostic 0.3.2")
+            appendLine("HERMES Bridge 0.4.0")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
