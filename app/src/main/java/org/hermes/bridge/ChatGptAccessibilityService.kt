@@ -32,6 +32,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                 schedulePendingSend(350L)
             }
+            UpdateManager.resumeWaitingInstall(applicationContext)?.let { installStatus ->
+                prefs.edit().putString("updater_status", installStatus).apply()
+            }
         }
     }
 
@@ -87,6 +90,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         // Pausing stops all diagnostic processing and event-history collection.
         if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) return
+
+        UpdateManager.resumeWaitingInstall(applicationContext)?.let { installStatus ->
+            prefs.edit().putString("updater_status", installStatus).apply()
+            recordEvent(System.currentTimeMillis(), "UPDATER_INSTALL_RESUMED", CHATGPT_PACKAGE,
+                "reason=INSTALL_SOURCE_PERMISSION_GRANTED")
+        }
 
         val eventTime = System.currentTimeMillis()
         prefs.edit()
