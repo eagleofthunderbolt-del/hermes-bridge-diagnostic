@@ -384,9 +384,13 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
             val currentComposer = findNode(activeRoot) { it.isEditable }
             val composerBounds = Rect()
+            var observedDraft = ""
             val draftStillMatches = try {
                 currentComposer?.getBoundsInScreen(composerBounds)
-                currentComposer?.text?.toString() == result
+                observedDraft = currentComposer?.text?.toString().orEmpty()
+                val compactDraft = observedDraft.filterNot { it.isWhitespace() }
+                val compactResult = result.filterNot { it.isWhitespace() }
+                compactDraft.contains(compactResult)
             } finally {
                 currentComposer?.recycle()
                 activeRoot.recycle()
@@ -394,7 +398,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (!draftStillMatches) {
                 finishPending()
                 recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
-                    "id=" + requestId + " reason=COMPOSER_CHANGED")
+                    "id=" + requestId + " reason=COMPOSER_CHANGED observedLength=" +
+                        observedDraft.length + " exactMatch=" + (observedDraft == result) +
+                        " containsResult=" + observedDraft.contains(result) +
+                        " composerBounds=" + composerBounds.flattenToString())
                 return@postDelayed
             }
 
