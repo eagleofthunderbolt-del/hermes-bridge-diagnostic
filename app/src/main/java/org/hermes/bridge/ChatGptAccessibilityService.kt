@@ -897,8 +897,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val values = listOf(
                 eventRecords.joinToString("\n"),
                 actionRecords.joinToString("\n"),
-                prefs.getString("event_history", "").orEmpty(),
-                prefs.getString("action_history", "").orEmpty(),
+                eventRecords.map { it.substringAfter('\t', it) }.joinToString("\n"),
+                actionRecords.map { it.substringAfter('\t', it) }.joinToString("\n"),
                 prefs.getString("latest_text", "").orEmpty(),
                 prefs.getString("latest_meta", "").orEmpty(),
                 prefs.getString("latest_nodes", "").orEmpty()
