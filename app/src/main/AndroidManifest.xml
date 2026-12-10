@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
         android:allowBackup="false"
-        android:label="HERMES Bridge Diagnostic"
+        android:label="HERMES Bridge"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
@@ -13,7 +13,7 @@
         </activity>
         <service
             android:name=".ChatGptAccessibilityService"
-            android:label="HERMES ChatGPT Read-only Diagnostic"
+            android:label="HERMES ChatGPT Bridge"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>
