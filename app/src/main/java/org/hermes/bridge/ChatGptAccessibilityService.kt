@@ -25,6 +25,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val now = System.currentTimeMillis()
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
+            schedulePendingSend(900L)
         }
     }
 
@@ -170,6 +171,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Handle ChatGPT's explicit context-limit transition before normal tool actions.
         processContextLimitContinuation()
         verifyPendingAction(captured)
+        schedulePendingSend(350L)
 
         // First real HERMES round-trip: a tiny, explicit local-tool allowlist.
         // Only DEVICE_TIME is accepted; no shell, network, file, or arbitrary commands.
@@ -293,9 +295,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         if (composerText.isBlank() && captured.contains(result)) {
             rememberProcessedAction(requestId)
-            prefs.edit().remove("pending_action_id")
-                .remove("pending_action_result")
-                .remove("pending_action_submit_time").apply()
+            clearPendingAction()
             recordEvent(System.currentTimeMillis(), "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
                 "id=" + requestId + " tool=DEVICE_TIME composer_empty=true result_visible_in_chat=true")
         } else if (submittedAt > 0L && System.currentTimeMillis() - submittedAt > 10000L) {
@@ -360,179 +360,159 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
 
-        prefs.edit().putString("pending_action_id", requestId).apply()
+        prefs.edit().putString("pending_action_id", requestId)
+            .putString("pending_action_result", result)
+            .putString("pending_action_stage", "DRAFT_SET")
+            .apply()
+        recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
+            "id=" + requestId + " tool=DEVICE_TIME draft_saved=true")
+        schedulePendingSend(500L)
+
+    }
+
+
+    // Re-schedule a saved draft after a service reconnect or a fresh ChatGPT event.
+    // SEND_ATTEMPTED is never replayed automatically, preventing duplicate messages.
+    private fun schedulePendingSend(delayMs: Long) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val id = prefs.getString("pending_action_id", null) ?: return
+        val result = prefs.getString("pending_action_result", null) ?: return
+        val stage = prefs.getString("pending_action_stage", "DRAFT_SET")
+        if (stage != "DRAFT_SET") return
         Handler(Looper.getMainLooper()).postDelayed({
-            fun finishPending() {
-                rememberProcessedAction(requestId)
-                prefs.edit().remove("pending_action_id").apply()
+            if (!prefs.getBoolean(KEY_MONITORING_PAUSED, false) &&
+                prefs.getString("pending_action_id", null) == id &&
+                prefs.getString("pending_action_stage", "DRAFT_SET") == "DRAFT_SET") {
+                attemptPendingSend(id, result)
             }
+        }, delayMs)
+    }
 
-            if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) {
-                finishPending()
-                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
-                    "id=" + requestId + " reason=PAUSED_BEFORE_SEND")
-                return@postDelayed
-            }
+    private fun attemptPendingSend(id: String, result: String) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_id", null) != id ||
+            prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("pending_action_last_attempt", 0L) < 1500L) return
+        prefs.edit().putLong("pending_action_last_attempt", now).apply()
 
-            val activeRoot = rootInActiveWindow
-            if (activeRoot == null) {
-                finishPending()
-                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
-                    "id=" + requestId + " reason=ACTIVE_ROOT_MISSING")
-                return@postDelayed
-            }
+        val root = rootInActiveWindow
+        if (root == null || root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root?.recycle()
+            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
+                "id=$id reason=CHATGPT_ROOT_UNAVAILABLE")
+            return
+        }
+        val composer = findNode(root) { it.isEditable }
+        if (composer == null) {
+            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
+                "id=$id reason=COMPOSER_NOT_FOUND")
+            return
+        }
+        val bounds = Rect()
+        val draft = try {
+            composer.getBoundsInScreen(bounds)
+            composer.text?.toString().orEmpty()
+        } finally {
+            composer.recycle()
+        }
+        root.recycle()
 
-            val currentComposer = findNode(activeRoot) { it.isEditable }
-            val composerBounds = Rect()
-            var observedDraft = ""
-            val draftStillMatches = try {
-                currentComposer?.getBoundsInScreen(composerBounds)
-                observedDraft = currentComposer?.text?.toString().orEmpty()
-                val compactDraft = observedDraft.filterNot { it.isWhitespace() }
-                val compactResult = result.filterNot { it.isWhitespace() }
-                compactDraft.contains(compactResult)
-            } finally {
-                currentComposer?.recycle()
-                activeRoot.recycle()
-            }
-            if (!draftStillMatches) {
-                finishPending()
-                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY", CHATGPT_PACKAGE,
-                    "id=" + requestId + " reason=COMPOSER_CHANGED observedLength=" +
-                        observedDraft.length + " exactMatch=" + (observedDraft == result) +
-                        " containsResult=" + observedDraft.contains(result) +
-                        " composerBounds=" + composerBounds.flattenToString())
-                return@postDelayed
-            }
-
-            var submitted = false
-            var submitMethod = "NONE"
-            var chosenBounds = "none"
-            var candidateSummary = "none"
-            val sendRoot = rootInActiveWindow
-            if (sendRoot != null && sendRoot.packageName?.toString() == CHATGPT_PACKAGE) {
-                val density = resources.displayMetrics.density
-                val rowHeight = composerBounds.height().coerceAtLeast((40 * density).toInt())
-                val minIcon = (20 * density).toInt()
-                val maxIcon = (120 * density).toInt()
-                val rowTolerance = (18 * density).toInt()
-                val belowTolerance = (2 * rowHeight).coerceAtLeast((72 * density).toInt())
-                val labelled = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                val right = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                val left = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                val below = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
-                val queue = ArrayDeque<AccessibilityNodeInfo>()
-                queue.add(sendRoot)
-                while (queue.isNotEmpty()) {
-                    val node = queue.removeFirst()
-                    if (node.packageName?.toString() == CHATGPT_PACKAGE) {
-                        if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
-                            val bounds = Rect()
-                            node.getBoundsInScreen(bounds)
-                            val label = (node.contentDescription?.toString() ?: node.text?.toString())
-                                ?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                            if (label in setOf("send", "send message", "send prompt")) {
-                                labelled.add(Pair(node, bounds))
-                            } else {
-                                val w = bounds.width()
-                                val h = bounds.height()
-                                val ratio = if (h == 0) 0f else w.toFloat() / h.toFloat()
-                                val iconLike = w in minIcon..maxIcon && h in minIcon..maxIcon &&
-                                    ratio in 0.40f..2.50f
-                                val sameRow = bounds.bottom >= composerBounds.top - rowTolerance &&
-                                    bounds.top <= composerBounds.bottom + rowTolerance &&
-                                    kotlin.math.abs(bounds.centerY() - composerBounds.centerY()) <=
-                                        (rowHeight / 2 + rowTolerance)
-                                val nearBelow = bounds.top >= composerBounds.bottom - rowTolerance &&
-                                    bounds.top <= composerBounds.bottom + belowTolerance &&
-                                    kotlin.math.abs(bounds.centerX() - composerBounds.centerX()) <=
-                                        (composerBounds.width() / 2 + rowHeight)
-                                if (iconLike && sameRow) {
-                                    if (bounds.centerX() >= composerBounds.centerX()) right.add(Pair(node, bounds))
-                                    else left.add(Pair(node, bounds))
-                                } else if (iconLike && nearBelow) {
-                                    below.add(Pair(node, bounds))
-                                }
-                            }
-                        }
-                        for (i in 0 until node.childCount) {
-                            val child = node.getChild(i)
-                            if (child != null) {
-                                if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
-                                else child.recycle()
-                            }
-                        }
-                    }
-                    val kept = labelled.any { it.first === node } || right.any { it.first === node } ||
-                        left.any { it.first === node } || below.any { it.first === node }
-                    if (!kept) node.recycle()
-                }
-                val rtl = composerLayoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
-                val horizontal = if (rtl) left else right
-                val selected = labelled.firstOrNull()
-                    ?: horizontal.minByOrNull {
-                        kotlin.math.abs(it.second.centerX() - if (rtl) composerBounds.left else composerBounds.right) +
-                            kotlin.math.abs(it.second.centerY() - composerBounds.centerY()) * 2
-                    }
-                    ?: below.minByOrNull {
-                        kotlin.math.abs(it.second.centerY() - composerBounds.bottom) +
-                            kotlin.math.abs(it.second.centerX() - composerBounds.centerX()) * 2
-                    }
-                candidateSummary = "labelled=" + labelled.size + ",right=" + right.size +
-                    ",left=" + left.size + ",below=" + below.size +
-                    ";rightBounds=" + right.joinToString("|") { it.second.flattenToString() } +
-                    ";leftBounds=" + left.joinToString("|") { it.second.flattenToString() } +
-                    ";belowBounds=" + below.joinToString("|") { it.second.flattenToString() } +
-                    ";composerBounds=" + composerBounds.flattenToString()
-                if (selected != null) {
-                    chosenBounds = selected.second.flattenToString()
-                    submitted = try {
-                        selected.first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    } finally {
-                        selected.first.recycle()
-                    }
-                    if (!submitted) {
-                        submitted = dispatchTap(selected.second)
-                        if (submitted) submitMethod = "BOUNDED_GESTURE_TAP"
-                    }
-                    if (submitted && submitMethod == "NONE") submitMethod = when {
-                        labelled.isNotEmpty() -> "LABELLED_ACCESSIBILITY_CLICK"
-                        below.contains(selected) -> "GEOMETRY_VERTICAL_ICON"
-                        rtl -> "GEOMETRY_RTL_LEFT_ICON"
-                        else -> "GEOMETRY_LTR_RIGHT_ICON"
-                    }
-                }
-                (labelled + right + left + below).forEach {
-                    if (selected == null || it.first !== selected.first) it.first.recycle()
-                }
+        val normalizedDraft = draft.filterNot { it.isWhitespace() }
+        val normalizedResult = result.filterNot { it.isWhitespace() }
+        if (normalizedDraft != normalizedResult) {
+            if (draft.isBlank()) {
+                recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
+                    "id=$id reason=COMPOSER_EMPTY_AWAITING_VERIFICATION")
             } else {
-                sendRoot?.recycle()
+                rememberProcessedAction(id)
+                clearPendingAction()
+                recordEvent(now, "ACTION_BLOCKED", CHATGPT_PACKAGE,
+                    "id=$id reason=DRAFT_MODIFIED_BY_USER resultPresent=" + draft.contains(result))
             }
-            if (!submitted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val imeRoot = rootInActiveWindow
-                val imeComposer = if (imeRoot == null) null else findNode(imeRoot) { it.isEditable }
-                submitted = try {
-                    imeComposer?.performAction(
-                        AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id
-                    ) == true
-                } finally {
-                    imeComposer?.recycle()
+            return
+        }
+
+        val sendRoot = rootInActiveWindow
+        if (sendRoot == null || sendRoot.packageName?.toString() != CHATGPT_PACKAGE) {
+            sendRoot?.recycle()
+            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
+                "id=$id reason=SEND_ROOT_UNAVAILABLE")
+            return
+        }
+        val density = resources.displayMetrics.density
+        val candidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(sendRoot)
+        while (queue.isNotEmpty()) {
+            val node = queue.removeFirst()
+            if (node.packageName?.toString() == CHATGPT_PACKAGE) {
+                if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
+                    val b = Rect()
+                    node.getBoundsInScreen(b)
+                    val label = (node.contentDescription?.toString() ?: node.text?.toString())
+                        ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                    val labelled = label in setOf("send", "send message", "send prompt")
+                    val w = b.width()
+                    val h = b.height()
+                    val iconLike = w in (20 * density).toInt()..(120 * density).toInt() &&
+                        h in (20 * density).toInt()..(120 * density).toInt()
+                    val nearComposer = b.centerY() in (bounds.top - bounds.height())..(bounds.bottom + bounds.height() * 2) &&
+                        b.centerX() >= bounds.centerX() - bounds.width() / 2
+                    if (labelled || (iconLike && nearComposer)) candidates.add(Pair(node, b))
                 }
-                if (submitted) submitMethod = "IME_ENTER"
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i)
+                    if (child != null) {
+                        if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
+                        else child.recycle()
+                    }
+                }
             }
-            if (submitted) {
-                prefs.edit().putString("pending_action_result", result)
-                    .putLong("pending_action_submit_time", System.currentTimeMillis()).apply()
-                recordEvent(System.currentTimeMillis(), "ACTION_SUBMIT_TRIGGERED_WAITING_VERIFY",
-                    CHATGPT_PACKAGE, "id=" + requestId + " method=" + submitMethod +
-                        " bounds=" + chosenBounds + " candidates=" + candidateSummary)
-            } else {
-                finishPending()
-                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_ONLY",
-                    CHATGPT_PACKAGE, "id=" + requestId + " reason=NO_SUBMIT_CONTROL candidates=" +
-                        candidateSummary + " bounds=" + chosenBounds)
-            }
-        }, 500L)
+            if (candidates.none { it.first === node }) node.recycle()
+        }
+
+        val selected = candidates.firstOrNull { pair ->
+            val label = (pair.first.contentDescription?.toString() ?: pair.first.text?.toString())
+                ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            label in setOf("send", "send message", "send prompt")
+        } ?: candidates.minByOrNull {
+            kotlin.math.abs(it.second.centerX() - bounds.right) +
+                kotlin.math.abs(it.second.centerY() - bounds.centerY()) * 2
+        }
+        if (selected == null) {
+            recordEvent(now, "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
+                "id=$id reason=NO_SEND_CONTROL composerBounds=" + bounds.flattenToString())
+            return
+        }
+
+        // Persist before the click. If the service dies during the click, verify only,
+        // never replay a possibly successful send.
+        prefs.edit().putString("pending_action_stage", "SEND_ATTEMPTED").apply()
+        val click = try {
+            selected.first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        } finally {
+            candidates.forEach { it.first.recycle() }
+        }
+        val gesture = if (!click) dispatchTap(selected.second) else false
+        val submitted = click || gesture
+        if (!submitted) {
+            prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_SEND_RETRY_WAITING", CHATGPT_PACKAGE,
+                "id=$id reason=CLICK_AND_GESTURE_REJECTED candidates=" + candidates.size)
+        } else {
+            prefs.edit().putLong("pending_action_submit_time", System.currentTimeMillis()).apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_SUBMIT_TRIGGERED_WAITING_VERIFY",
+                CHATGPT_PACKAGE, "id=$id method=" + if (click) "ACCESSIBILITY_CLICK" else "GESTURE_TAP" +
+                    " bounds=" + selected.second.flattenToString())
+        }
+    }
+
+    private fun clearPendingAction() {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .remove("pending_action_id").remove("pending_action_result")
+            .remove("pending_action_stage").remove("pending_action_submit_time")
+            .remove("pending_action_last_attempt").apply()
     }
 
     private fun dispatchTap(bounds: Rect): Boolean {
