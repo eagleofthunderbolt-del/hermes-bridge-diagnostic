@@ -25,7 +25,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val now = System.currentTimeMillis()
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
-            schedulePendingSend(900L)
+            recoverPendingDraft(900L)
         }
     }
 
@@ -171,6 +171,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Handle ChatGPT's explicit context-limit transition before normal tool actions.
         processContextLimitContinuation()
         verifyPendingAction(captured)
+        recoverPendingDraft(350L)
         schedulePendingSend(350L)
 
         // First real HERMES round-trip: a tiny, explicit local-tool allowlist.
@@ -345,6 +346,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val result = "HERMES_RESULT id=" + requestId +
             " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
+        // Save intent before mutating the composer; a service restart can recover this stage.
+        prefs.edit().putString("pending_action_id", requestId)
+            .putString("pending_action_result", result)
+            .putString("pending_action_stage", "SETTING_DRAFT").apply()
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
         }
@@ -354,22 +359,56 @@ class ChatGptAccessibilityService : AccessibilityService() {
             composer.recycle()
         }
         if (!textSet) {
+            clearPendingAction()
             // Keep the request ID unprocessed so a later event can retry.
             recordEvent(System.currentTimeMillis(), "ACTION_RETRY_PENDING", CHATGPT_PACKAGE,
                 "id=" + requestId + " reason=SET_TEXT_FAILED")
             return
         }
 
-        prefs.edit().putString("pending_action_id", requestId)
-            .putString("pending_action_result", result)
-            .putString("pending_action_stage", "DRAFT_SET")
-            .apply()
+        prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
         recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
             "id=" + requestId + " tool=DEVICE_TIME draft_saved=true")
         schedulePendingSend(500L)
 
     }
 
+
+    // Resolve an interrupted SET_TEXT operation before any send attempt.
+    private fun recoverPendingDraft(delayMs: Long) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_stage", "") != "SETTING_DRAFT") return
+        val id = prefs.getString("pending_action_id", null) ?: return
+        val result = prefs.getString("pending_action_result", null) ?: return
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
+        val composer = findNode(root) { it.isEditable } ?: return
+        val draft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
+        val compactDraft = draft.filterNot { it.isWhitespace() }
+        val compactResult = result.filterNot { it.isWhitespace() }
+        when {
+            compactDraft == compactResult -> {
+                prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERED", CHATGPT_PACKAGE,
+                    "id=$id result_matches_composer=true")
+                schedulePendingSend(delayMs)
+            }
+            draft.isBlank() -> {
+                clearPendingAction()
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERY_RETRY", CHATGPT_PACKAGE,
+                    "id=$id reason=RESULT_NOT_PRESENT")
+            }
+            else -> {
+                rememberProcessedAction(id)
+                clearPendingAction()
+                recordEvent(System.currentTimeMillis(), "ACTION_BLOCKED", CHATGPT_PACKAGE,
+                    "id=$id reason=RECOVERY_FOUND_DIFFERENT_DRAFT")
+            }
+        }
+    }
 
     // Re-schedule a saved draft after a service reconnect or a fresh ChatGPT event.
     // SEND_ATTEMPTED is never replayed automatically, preventing duplicate messages.
