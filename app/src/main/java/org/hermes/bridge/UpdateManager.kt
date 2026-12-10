@@ -28,8 +28,9 @@ import org.json.JSONObject
  */
 object UpdateManager {
     private const val REPOSITORY = "eagleofthunderbolt-del/hermes-bridge-diagnostic"
-    private const val MANIFEST_URL =
-        "https://github.com/$REPOSITORY/releases/latest/download/odin-update.json"
+    private const val LATEST_RELEASE_API =
+        "https://api.github.com/repos/$REPOSITORY/releases/latest"
+    private const val MANIFEST_ASSET_NAME = "odin-update.json"
     private const val PREFS = ChatGptAccessibilityService.PREFS_NAME
     private const val APK_FILE = "odin-update.apk"
     private const val APK_PART_FILE = "odin-update.apk.part"
@@ -40,8 +41,30 @@ object UpdateManager {
         val appContext = context.applicationContext
         Thread {
             val result = try {
-                val manifestText = readHttpsText(MANIFEST_URL)
-                val manifest = JSONObject(manifestText)
+                // Resolve the manifest through the latest-release API rather than
+                // GitHub's /releases/latest/download shortcut, which can return 404
+                // even while the latest release and its named asset exist.
+                val release = JSONObject(readHttpsText(LATEST_RELEASE_API))
+                require(!release.optBoolean("draft", true) &&
+                    !release.optBoolean("prerelease", true)) {
+                    "Latest GitHub release is not a published stable release."
+                }
+                val assets = release.optJSONArray("assets")
+                    ?: throw IllegalStateException("Latest release has no assets list.")
+                var manifestUrl: String? = null
+                for (index in 0 until assets.length()) {
+                    val asset = assets.optJSONObject(index) ?: continue
+                    if (asset.optString("name") == MANIFEST_ASSET_NAME &&
+                        asset.optString("state") == "uploaded") {
+                        manifestUrl = asset.optString("browser_download_url")
+                        break
+                    }
+                }
+                require(!manifestUrl.isNullOrBlank() &&
+                    manifestUrl!!.startsWith("https://github.com/$REPOSITORY/releases/download/")) {
+                    "Latest release does not contain the official $MANIFEST_ASSET_NAME asset."
+                }
+                val manifest = JSONObject(readHttpsText(manifestUrl!!))
                 val targetPackage = manifest.getString("packageName")
                 require(targetPackage == appContext.packageName) {
                     "Update rejected: package name does not match this installation."
@@ -285,7 +308,8 @@ object UpdateManager {
         connection.connect()
         val finalUrl = connection.url
         val allowedHosts = setOf(
-            "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"
+            "github.com", "api.github.com", "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com"
         )
         if (finalUrl.protocol != "https" || finalUrl.host !in allowedHosts) {
             connection.disconnect()
