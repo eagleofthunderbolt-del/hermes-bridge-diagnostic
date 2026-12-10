@@ -203,14 +203,14 @@ object UpdateManager {
                     if (pendingAction != null) " A pending action ($pendingAction) was preserved for recovery." else
                     " The existing ChatGPT conversation is separate and remains open."
             }
-            return "Installation has not completed. Current HERMES version code: $currentCode."
+            return "Installation has not completed. Current Odin version code: $currentCode."
         }
         if (phase == "POST_UPDATE_VERIFIED") {
-            return "Last update verified. HERMES state preservation checkpoint is retained."
+            return "Last update verified. Odin state-preservation checkpoint is retained."
         }
         return when (phase) {
             "DOWNLOADED_AND_VERIFIED" -> "A verified update is ready to install."
-            "WAITING_UNKNOWN_SOURCES_PERMISSION" -> "Return after allowing HERMES to install updates from this source."
+            "WAITING_UNKNOWN_SOURCES_PERMISSION" -> "Return after allowing Odin to install updates from this source."
             "INSTALL_STAGING_FAILED" -> "The previous installation attempt could not be staged. The current app remains installed."
             else -> "Updater state: $phase"
         }
@@ -255,7 +255,7 @@ object UpdateManager {
         connection.instanceFollowRedirects = true
         connection.connectTimeout = 15_000
         connection.readTimeout = 45_000
-        connection.setRequestProperty("User-Agent", "HERMES-Bridge-Updater")
+        connection.setRequestProperty("User-Agent", "Odin-Updater")
         connection.connect()
         val finalUrl = connection.url
         val allowedHosts = setOf(
