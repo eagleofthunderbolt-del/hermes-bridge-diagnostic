@@ -366,10 +366,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
             if (node.packageName?.toString() == CHATGPT_PACKAGE) {
-                val label = (node.text?.toString() ?: "") + " " +
-                    (node.contentDescription?.toString() ?: "")
-                val normalized = label.trim().lowercase(Locale.ROOT)
-                if (normalized == "continue in a new chat") {
+                val textLabel = node.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val descriptionLabel = node.contentDescription?.toString()
+                    ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                // ChatGPT may expose the exact control label in either field,
+                // while the other field contains extra accessibility metadata.
+                val exactContinueLabel = textLabel == "continue in a new chat" ||
+                    descriptionLabel == "continue in a new chat"
+                if (exactContinueLabel) {
                     phraseVisible = true
                     if (node.isVisibleToUser) {
                         val target = if (node.isClickable) {
@@ -470,11 +474,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         val bounds = Rect()
         selected.getBoundsInScreen(bounds)
-        val clicked = try {
+        val accessibilityClick = try {
             selected.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         } finally {
             selected.recycle()
         }
+        // Some ChatGPT builds expose a clickable ancestor but reject ACTION_CLICK.
+        // Only after matching the exact context-control label, try one bounded tap.
+        val gestureDispatched = if (!accessibilityClick) dispatchTap(bounds) else false
+        val clicked = accessibilityClick || gestureDispatched
         if (clicked) {
             prefs.edit()
                 .putBoolean("context_continue_clicked", true)
@@ -490,7 +498,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         recordEvent(System.currentTimeMillis(),
             if (clicked) "CONTEXT_CONTINUE_CLICKED" else "CONTEXT_CONTINUE_CLICK_FAILED",
-            CHATGPT_PACKAGE, "bounds=${bounds.flattenToString()}")
+            CHATGPT_PACKAGE, "accessibility_click=$accessibilityClick gesture_dispatched=$gestureDispatched bounds=${bounds.flattenToString()}")
     }
 
     // ChatGPT sometimes exposes the button label on a non-clickable child.
