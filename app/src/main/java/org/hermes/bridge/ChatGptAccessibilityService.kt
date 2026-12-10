@@ -6,66 +6,130 @@ import android.content.Context
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import java.text.SimpleDateFormat
 import java.util.ArrayDeque
+import java.util.Date
+import java.util.Locale
 
 class ChatGptAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // First gate: only react to events reported by the ChatGPT package.
         if (event == null || event.packageName?.toString() != CHATGPT_PACKAGE) return
 
-        // Second gate: accessibility callbacks can arrive after the user has
-        // switched apps. Never trust the event package alone.
+        // Re-check the active window: delayed callbacks must not capture another app.
         val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != CHATGPT_PACKAGE) return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
 
-        val output = StringBuilder()
+        val textOutput = StringBuilder()
+        val nodeOutput = StringBuilder()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
+        var textNodes = 0
+        var clickableNodes = 0
+        var editableNodes = 0
 
         while (queue.isNotEmpty() && visited < MAX_NODES) {
             val node = queue.removeFirst()
             visited++
+            try {
+                // Never inspect or traverse a node from a different package.
+                if (node.packageName?.toString() != CHATGPT_PACKAGE) continue
 
-            // Third gate: do not read text from embedded or cross-package nodes.
-            if (node.packageName?.toString() == CHATGPT_PACKAGE) {
                 val text = node.text?.toString()?.trim().orEmpty()
                 val description = node.contentDescription?.toString()?.trim().orEmpty()
-                if (text.isNotEmpty()) appendUnique(output, text)
-                if (description.isNotEmpty()) appendUnique(output, description)
+                if (text.isNotEmpty() || description.isNotEmpty()) {
+                    textNodes++
+                    appendValue(textOutput, text)
+                    appendValue(textOutput, description)
+                }
+                if (node.isClickable) clickableNodes++
+                if (node.isEditable) editableNodes++
+
+                if (nodeOutput.length < MAX_NODE_REPORT_CHARS &&
+                    (text.isNotEmpty() || description.isNotEmpty() ||
+                        node.isClickable || node.isEditable)
+                ) {
+                    val className = node.className?.toString() ?: "unknown"
+                    val viewId = node.viewIdResourceName ?: "no-view-id"
+                    val flags = buildList {
+                        if (node.isClickable) add("clickable")
+                        if (node.isEditable) add("editable")
+                        if (node.isFocusable) add("focusable")
+                        if (node.isScrollable) add("scrollable")
+                    }.joinToString(",").ifEmpty { "no-special-flags" }
+                    nodeOutput.append("class=").append(className)
+                        .append(" | id=").append(viewId)
+                        .append(" | ").append(flags).append('\n')
+                    if (text.isNotEmpty()) nodeOutput.append("  text: ").append(text).append('\n')
+                    if (description.isNotEmpty()) nodeOutput.append("  description: ").append(description).append('\n')
+                    nodeOutput.append('\n')
+                }
 
                 for (i in 0 until node.childCount) {
                     val child = node.getChild(i)
-                    if (child != null && child.packageName?.toString() == CHATGPT_PACKAGE) {
-                        queue.add(child)
-                    } else {
-                        child?.recycle()
+                    if (child != null) {
+                        if (child.packageName?.toString() == CHATGPT_PACKAGE) {
+                            queue.add(child)
+                        } else {
+                            child.recycle()
+                        }
                     }
                 }
-            } else {
-                // Do not traverse into a node belonging to another package.
+            } finally {
                 node.recycle()
             }
         }
 
-        val captured = output.toString().take(MAX_CHARS)
+        // If the traversal limit was reached, release queued node handles too.
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
+
+        val captured = textOutput.toString().take(MAX_CHARS)
+        val timestamp = System.currentTimeMillis()
+        val eventName = eventTypeName(event.eventType)
+        val metadata = buildString {
+            append("Captured: ").append(
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(timestamp))
+            ).append('\n')
+            append("Event: ").append(eventName).append(" (").append(event.eventType).append(")\n")
+            append("Event package: ").append(event.packageName).append('\n')
+            append("Active root package: ").append(root.packageName).append('\n')
+            append("Visited nodes: ").append(visited).append(" / ").append(MAX_NODES).append('\n')
+            append("Nodes containing text/description: ").append(textNodes).append('\n')
+            append("Clickable nodes: ").append(clickableNodes).append('\n')
+            append("Editable nodes: ").append(editableNodes).append('\n')
+            append("Captured characters: ").append(captured.length)
+        }
+
         if (captured.isNotBlank()) {
-            getSharedPreferences("diagnostic", MODE_PRIVATE)
-                .edit()
+            getSharedPreferences("diagnostic", MODE_PRIVATE).edit()
                 .putString("latest_text", captured)
+                .putString("latest_meta", metadata)
+                .putString("latest_nodes", nodeOutput.toString().take(MAX_NODE_REPORT_CHARS))
+                .putLong("latest_capture_time", timestamp)
                 .apply()
         }
     }
 
     override fun onInterrupt() = Unit
 
+    private fun eventTypeName(type: Int): String = when (type) {
+        AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> "WINDOW_STATE_CHANGED"
+        AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> "WINDOW_CONTENT_CHANGED"
+        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> "VIEW_TEXT_CHANGED"
+        else -> "OTHER"
+    }
+
     companion object {
         private const val CHATGPT_PACKAGE = "com.openai.chatgpt"
         private const val MAX_NODES = 600
         private const val MAX_CHARS = 16000
+        private const val MAX_NODE_REPORT_CHARS = 12000
 
-        private fun appendUnique(output: StringBuilder, value: String) {
-            if (output.contains(value)) return
+        private fun appendValue(output: StringBuilder, value: String) {
+            if (value.isEmpty() || output.contains(value)) return
             if (output.isNotEmpty()) output.append('\n')
             output.append(value)
         }
@@ -75,7 +139,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val enabled = Settings.Secure.getString(
                 context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
             ) ?: return false
-            return enabled.split(':').any { it.equals(expected.flattenToString(), ignoreCase = true) }
+            return enabled.split(':').any {
+                it.equals(expected.flattenToString(), ignoreCase = true)
+            }
         }
     }
 }
