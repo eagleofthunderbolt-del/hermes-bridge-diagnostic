@@ -878,6 +878,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             actionRecords.add(record)
         }
         eventRecords.add(record)
+        while (eventRecords.size > MAX_EVENT_RECORDS) eventRecords.removeAt(0)
+        while (actionRecords.size > MAX_ACTION_RECORDS) actionRecords.removeAt(0)
 
         // Enforce the storage budget on the diagnostic payload only. Pending actions,
         // processed IDs, monitoring state, and other operational state are never pruned.
