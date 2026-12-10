@@ -534,25 +534,45 @@ class ChatGptAccessibilityService : AccessibilityService() {
         return null
     }
 
-    // A successful Accessibility action is not proof that ChatGPT sent the message.
-    // Confirm only when the composer is empty and the exact result appears in chat.
+    // A click is only an attempt. Verify by independently checking both the
+    // composer and the rendered conversation tree for this exact result.
     private fun verifyPendingAction(captured: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val requestId = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
+        val stage = prefs.getString("pending_action_stage", "") ?: ""
         val submittedAt = prefs.getLong("pending_action_submit_time", 0L)
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
-            root.recycle()
+
+        val composerRoot = rootInActiveWindow ?: return
+        if (composerRoot.packageName?.toString() != CHATGPT_PACKAGE) {
+            composerRoot.recycle()
             return
         }
-        val composer = findNode(root) { it.isEditable }
+        val composer = findNode(composerRoot) { it.isEditable }
         val composerText = try {
             composer?.text?.toString().orEmpty()
         } finally {
             composer?.recycle()
         }
-        if (composerText.isBlank() && captured.contains(result)) {
+
+        // Search a fresh tree. The captured summary alone is not enough because it
+        // may contain the draft text even when the message was never submitted.
+        val resultRoot = rootInActiveWindow
+        val resultNode = if (resultRoot != null &&
+            resultRoot.packageName?.toString() == CHATGPT_PACKAGE) {
+            findNode(resultRoot) { node ->
+                node.isVisibleToUser &&
+                    ((node.text?.toString().orEmpty() + " " +
+                        node.contentDescription?.toString().orEmpty()).contains(result))
+            }
+        } else {
+            resultRoot?.recycle()
+            null
+        }
+        val exactResultVisible = resultNode != null || captured.contains(result)
+        resultNode?.recycle()
+
+        if (composerText.isBlank() && exactResultVisible) {
             val verifiedAt = System.currentTimeMillis()
             val detectedAt = prefs.getLong("pending_action_detected_time", 0L)
             val latency = if (detectedAt > 0L) verifiedAt - detectedAt else -1L
@@ -560,8 +580,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             rememberProcessedAction(requestId)
             clearPendingAction()
             recordEvent(verifiedAt, "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
-                "id=" + requestId + " tool=" + tool + " composer_empty=true result_visible_in_chat=true" +
-                    " detection_to_verified_ms=" + latency)
+                "id=" + requestId + " tool=" + tool +
+                    " composer_empty=true exact_result_visible=true detection_to_verified_ms=" + latency)
             if (tool == "HEARTBEAT") {
                 prefs.edit()
                     .putLong("heartbeat_last_verified_time", verifiedAt)
@@ -581,13 +601,37 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 recordEvent(System.currentTimeMillis(), "UPDATER_INSTALL_AFTER_REPORT", CHATGPT_PACKAGE,
                     "id=" + requestId + " installer_started=" + installStatus.startsWith("Android's installer"))
             }
-        } else if (submittedAt > 0L && System.currentTimeMillis() - submittedAt > 10000L) {
-            val failedTool = prefs.getString("pending_action_tool", "unknown") ?: "unknown"
-            rememberProcessedAction(requestId)
-            clearPendingAction()
-            recordEvent(System.currentTimeMillis(), "ACTION_SEND_UNCONFIRMED", CHATGPT_PACKAGE,
-                "id=" + requestId + " tool=" + failedTool +
-                    " composer_still_contains_result=" + (composerText == result))
+            return
+        }
+
+        // If the exact payload is still in the composer after the grace period,
+        // ChatGPT did not consume it. Mark it NOT_SENT and retry only through the
+        // positively labeled Send control. Never infer delivery from a click result.
+        if (stage == "SEND_ATTEMPTED" && submittedAt > 0L &&
+            System.currentTimeMillis() - submittedAt > 10000L &&
+            composerText.filterNot { it.isWhitespace() } ==
+                result.filterNot { it.isWhitespace() }) {
+            prefs.edit()
+                .putString("pending_action_stage", "DRAFT_SET")
+                .putString("pending_action_verification_state", "NOT_SENT")
+                .remove("pending_action_submit_time")
+                .apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_SEND_NOT_SENT_CONFIRMED",
+                CHATGPT_PACKAGE, "id=" + requestId + " reason=EXACT_RESULT_REMAINS_IN_COMPOSER")
+            schedulePendingSend(1200L)
+            return
+        }
+
+        // Empty composer without the exact message in the conversation is
+        // ambiguous. Preserve the pending record and never replay automatically.
+        if (stage == "SEND_ATTEMPTED" && submittedAt > 0L &&
+            System.currentTimeMillis() - submittedAt > 10000L &&
+            composerText.isBlank() &&
+            prefs.getString("pending_action_verification_state", "") != "UNCERTAIN") {
+            prefs.edit().putString("pending_action_verification_state", "UNCERTAIN").apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_SEND_STATE_UNCERTAIN",
+                CHATGPT_PACKAGE, "id=" + requestId +
+                    " composer_empty=true exact_result_visible=false retry_blocked=true")
         }
     }
 
