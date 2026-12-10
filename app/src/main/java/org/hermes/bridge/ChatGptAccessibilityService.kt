@@ -29,7 +29,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val now = System.currentTimeMillis()
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
-            recoverPendingDraft(1200L)
+            recoverPendingDraft(350L)
         }
     }
 
@@ -175,13 +175,13 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Context handoff is initiated before processing the action marker from the old chat.
         processContextLimitContinuation()
         verifyPendingAction(captured)
-        recoverPendingDraft(1200L)
+        recoverPendingDraft(350L)
 
         // Save a detected action while the context-limit transition is underway, then
         // restore its result only after the new conversation is visibly ready.
         processHermesAction(captured)
         resumePendingContextHandoff(captured)
-        schedulePendingSend(1200L)
+        schedulePendingSend(350L)
     }
 
 
@@ -491,7 +491,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
         recordEvent(System.currentTimeMillis(), "ACTION_RESULT_INSERTED", CHATGPT_PACKAGE,
             "id=" + requestId + " tool=DEVICE_TIME draft_saved=true")
-        schedulePendingSend(1200L)
+        schedulePendingSend(350L)
 
     }
 
@@ -608,7 +608,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             "id=" + id + " reason=" + reason)
         // A missing/temporarily disabled Send control must not strand the saved draft.
         // Retry conservatively; SEND_ATTEMPTED is still never replayed automatically.
-        schedulePendingSend(1800L)
+        schedulePendingSend(650L)
     }
 
     // Re-schedule a saved draft after a service reconnect or a fresh ChatGPT event.
