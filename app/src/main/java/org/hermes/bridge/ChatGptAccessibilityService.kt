@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.os.SystemClock
 import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
@@ -417,7 +420,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
         if (!prefs.getBoolean("context_handoff_pending", false)) {
-            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
+            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
                 .find(captured)?.groupValues?.get(1)
                 ?: prefs.getString("pending_action_id", "").orEmpty()
             val snapshot = buildContextSnapshot(prefs)
@@ -577,6 +580,30 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
     // Return a privacy-minimized diagnostic bundle directly to the current ChatGPT
     // conversation. Never include captured conversation text or accessibility node text.
+    private fun buildDeviceStatusResult(requestId: String): String {
+        val battery = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val batteryPercent = if (level >= 0 && scale > 0) (level * 100 / scale) else {
+            val manager = getSystemService(BATTERY_SERVICE) as BatteryManager
+            manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        }
+        val batteryStatus = battery?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val charging = batteryStatus == BatteryManager.BATTERY_STATUS_CHARGING ||
+            batteryStatus == BatteryManager.BATTERY_STATUS_FULL
+        val interactive = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
+        return buildString {
+            append("ODIN_RESULT id=").append(requestId).append(" tool=DEVICE_STATUS")
+            append(" model=").append(Build.MODEL.replace(Regex("\\s+"), "_"))
+            append(" android=").append(Build.VERSION.RELEASE)
+            append(" api=").append(Build.VERSION.SDK_INT)
+            append(" battery_pct=").append(batteryPercent)
+            append(" charging=").append(charging)
+            append(" screen_interactive=").append(interactive)
+            append(" uptime_seconds=").append(SystemClock.elapsedRealtime() / 1000L)
+        }
+    }
+
     private fun buildDiagnosticsResult(requestId: String): String {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val actionHistory = prefs.getString("action_history", "").orEmpty()
@@ -696,7 +723,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     private fun processHermesAction(captured: String) {
-        val match = Regex("(?:\\[\\[ODIN_ACTION:\\s*|(?:HERMES|ODIN)_ACTION:\\s*)(DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})(?:\\s*\\]\\])?")
+        val match = Regex("(?:\\[\\[ODIN_ACTION:\\s*|(?:HERMES|ODIN)_ACTION:\\s*)(DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})(?:\\s*\\]\\])?")
             .find(captured) ?: return
         val tool = match.groupValues[1]
         val requestId = match.groupValues[2]
@@ -781,6 +808,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val result = when (tool) {
             "DEVICE_TIME" -> "ODIN_RESULT id=" + requestId +
                 " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
+            "DEVICE_STATUS" -> buildDeviceStatusResult(requestId)
             "DIAGNOSTICS" -> buildDiagnosticsResult(requestId)
             else -> return
         }
@@ -901,7 +929,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val oldActionId = prefs.getString("context_handoff_old_action_id", "").orEmpty()
         if (oldActionId.isNotBlank() &&
-            Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=" +
+            Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=" +
                 Regex.escape(oldActionId)).containsMatchIn(captured)) return
         if (captured.contains("continue in a new chat", ignoreCase = true)) return
 
