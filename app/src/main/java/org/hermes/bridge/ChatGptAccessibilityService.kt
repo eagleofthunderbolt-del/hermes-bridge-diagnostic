@@ -623,6 +623,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val id = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
+        val continuationDraft = "resume-odin\\n\\n" + result
         val clickedAt = prefs.getLong("context_handoff_click_time", 0L)
         if (clickedAt <= 0L || System.currentTimeMillis() - clickedAt < 1200L) return
         if (isAssistantGenerating()) {
@@ -643,7 +644,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val composer = findNode(root) { it.isEditable } ?: return
         val existingDraft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
         if (existingDraft.isNotBlank()) {
-            if (existingDraft.filterNot { it.isWhitespace() } == result.filterNot { it.isWhitespace() }) {
+            if (existingDraft.filterNot { it.isWhitespace() } == continuationDraft.filterNot { it.isWhitespace() }) {
                 prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
                 prefs.edit().putBoolean("context_handoff_pending", false).apply()
                 recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_DRAFT_RECOVERED", CHATGPT_PACKAGE,
