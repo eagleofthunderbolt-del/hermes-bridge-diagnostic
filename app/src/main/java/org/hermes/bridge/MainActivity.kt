@@ -169,7 +169,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("HERMES Bridge 0.4.9")
+            appendLine("HERMES Bridge 0.5.1")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
