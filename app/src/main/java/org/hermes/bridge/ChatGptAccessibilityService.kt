@@ -1374,22 +1374,32 @@ class ChatGptAccessibilityService : AccessibilityService() {
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
             if (node.packageName?.toString() == CHATGPT_PACKAGE) {
-                if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
-                    val b = Rect()
-                    node.getBoundsInScreen(b)
-                    val label = (node.contentDescription?.toString() ?: node.text?.toString())
-                        ?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                    val viewId = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
-                    val labelled = label in setOf("send", "send message", "send prompt") ||
-                        (viewId.contains("send") && !viewId.contains("resend"))
-                    val promotional = label.contains("upgrade") || label.contains("try pro") ||
-                        label.contains("bring astra") || label.contains("full access")
-                    if (labelled && !node.isEnabled) disabledSendControlVisible = true
-                    // Fail closed: never infer that an unlabeled nearby icon is Send.
-                    // Discard/stop/attachment controls can occupy the same composer area.
-                    // Only an explicitly accessibility-labeled Send control is eligible.
-                    if (!promotional && labelled && node.isEnabled) {
-                        candidates.add(Pair(node, b))
+                val label = (node.contentDescription?.toString() ?: node.text?.toString())
+                    ?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                val viewId = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
+                val labelled = label in setOf("send", "send message", "send prompt", "submit", "submit message") ||
+                    ((viewId.contains("send") || viewId.contains("submit")) && !viewId.contains("resend"))
+                val promotional = label.contains("upgrade") || label.contains("try pro") ||
+                    label.contains("bring astra") || label.contains("full access")
+                if (labelled && !promotional) {
+                    // Compose UIs often put the accessibility label on a child
+                    // while the clickable hit target is its parent container.
+                    val target = if (node.isClickable && node.isVisibleToUser) {
+                        AccessibilityNodeInfo.obtain(node)
+                    } else {
+                        findClickableAncestor(node, 4)
+                    }
+                    if (target != null && target.isVisibleToUser && target.isEnabled &&
+                        target.packageName?.toString() == CHATGPT_PACKAGE) {
+                        val b = Rect()
+                        target.getBoundsInScreen(b)
+                        if (candidates.none { it.first == target }) {
+                            candidates.add(Pair(target, b))
+                        } else {
+                            target.recycle()
+                        }
+                    } else {
+                        target?.recycle()
                     }
                 }
                 for (i in 0 until node.childCount) {
@@ -1400,17 +1410,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     }
                 }
             }
-            if (candidates.none { it.first === node }) node.recycle()
+            node.recycle()
         }
 
-        // No geometric fallback: if the exact Send label is unavailable, wait.
-        val selected = candidates.firstOrNull { pair ->
-            val label = (pair.first.contentDescription?.toString() ?: pair.first.text?.toString())
-                ?.trim()?.lowercase(Locale.ROOT).orEmpty()
-            val viewId = pair.first.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
-            label in setOf("send", "send message", "send prompt") ||
-                (viewId.contains("send") && !viewId.contains("resend"))
-        }
+        // Candidates are added only after a Send/Submit label is found on the
+        // control or one of its descendants, so no geometric guessing is needed.
+        val selected = candidates.firstOrNull()
         if (selected == null) {
             deferPendingSend(id, if (disabledSendControlVisible) "SEND_CONTROL_DISABLED" else
                 "NO_SEND_CONTROL composerBounds=" + bounds.flattenToString())
