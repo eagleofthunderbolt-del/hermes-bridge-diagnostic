@@ -230,6 +230,22 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (captured.contains("continue in a new chat", ignoreCase = true) || contextHandoffPending) {
             processContextLimitContinuation()
         }
+        // Deliver a durable post-install or failure report only when ChatGPT is
+        // visibly active. Keep it queued if another action or non-empty composer blocks it.
+        if (prefs.getBoolean("updater_post_update_report_pending", false) &&
+            prefs.getString("pending_action_id", null) == null
+        ) {
+            val reportId = prefs.getString("updater_post_update_report_id", null)
+            val reportText = prefs.getString("updater_post_update_report_text", null)
+            if (!reportId.isNullOrBlank() && !reportText.isNullOrBlank()) {
+                queueUpdaterResult(reportId, reportText)
+                if (prefs.getString("pending_action_id", null) == reportId) {
+                    prefs.edit().putBoolean("updater_post_update_report_pending", false).apply()
+                    recordEvent(System.currentTimeMillis(), "UPDATER_POST_UPDATE_REPORT_QUEUED",
+                        CHATGPT_PACKAGE, "id=" + reportId)
+                }
+            }
+        }
         verifyPendingAction(captured)
         recoverPendingDraft(350L)
 
@@ -606,11 +622,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 val phase = if (result.updateReady) "DOWNLOADED_AND_VERIFIED" else
                     if (result.message.contains("up to date", true)) "UP_TO_DATE" else "CHECK_FAILED"
                 val response = buildString {
-                    append("ODIN_RESULT id=").append(requestId).append(" tool=UPDATE_SELF\\n")
-                    append("Check status: ").append(phase).append('\\n')
+                    append("ODIN_RESULT id=").append(requestId).append(" tool=UPDATE_SELF\n")
+                    append("Check status: ").append(phase).append('\n')
                     append(result.message)
                     if (result.updateReady) {
-                        append("\\nInstallation: Odin will open Android's installer after this status is sent. ")
+                        append("\nInstallation: Odin will open Android's installer after this status is sent. ")
                         append("You must confirm installation in Android.")
                     }
                 }
