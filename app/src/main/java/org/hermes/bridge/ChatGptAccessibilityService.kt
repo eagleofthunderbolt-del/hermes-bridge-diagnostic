@@ -63,6 +63,19 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         heartbeatRunnable?.let(mainHandler::removeCallbacks)
         heartbeatRunnable = null
+        // Safety migration: each newly installed build starts with heartbeat OFF.
+        // This prevents an older persisted ON preference from resuming unsolicited
+        // messages after an update. The user can explicitly enable it in the UI.
+        val heartbeatSafetyVersion = prefs.getInt("heartbeat_safety_migration_version", 0)
+        if (heartbeatSafetyVersion < BuildConfig.VERSION_CODE) {
+            prefs.edit()
+                .putBoolean("heartbeat_enabled", false)
+                .putBoolean("heartbeat_due", false)
+                .putInt("heartbeat_safety_migration_version", BuildConfig.VERSION_CODE)
+                .apply()
+            recordEvent(System.currentTimeMillis(), "HEARTBEAT_FORCED_OFF_AFTER_UPDATE", "",
+                "version_code=" + BuildConfig.VERSION_CODE + " explicit_user_opt_in_required=true")
+        }
         // Privacy migration: older builds stored ordinary ChatGPT text and node dumps.
         // New builds retain only explicit Odin markers and bounded operational metadata.
         prefs.edit().remove("latest_text").remove("latest_nodes").apply()
