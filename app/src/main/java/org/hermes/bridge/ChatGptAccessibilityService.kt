@@ -38,7 +38,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
             recoverPendingDraft(350L)
             scheduleHeartbeatCheck()
-            scheduleContextHandoffRetry()
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                 schedulePendingSend(350L)
             }
@@ -261,8 +260,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
             recoverPendingDraft(350L)
             recoverBlockedPendingDraft()
         }
-        resumePendingContextHandoff(captured)
-        scheduleContextHandoffRetry()
         trySendHeartbeatIfDue()
         schedulePendingSend(350L)
     }
@@ -353,163 +350,20 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
     // Click only ChatGPT's exact context-limit action. This is intentionally not
     // a generic dialog/button clicker: unrelated prompts and buttons are ignored.
+    // Context-limit navigation is user-controlled. Odin never clicks, gesture-taps,
+    // clears the composer, or automatically switches conversations.
     private fun processContextLimitContinuation(captured: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        if (isAssistantGenerating()) {
-            if (!prefs.getBoolean("context_limit_waiting_generation_logged", false)) {
-                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
-                    CHATGPT_PACKAGE, "reason=ASSISTANT_STILL_GENERATING")
-                prefs.edit().putBoolean("context_limit_waiting_generation_logged", true).apply()
-            }
+        val visible = captured.contains("continue in a new chat", ignoreCase = true)
+        if (!visible) {
+            prefs.edit().putBoolean("context_limit_notice_logged", false).apply()
             return
         }
-        prefs.edit().putBoolean("context_limit_waiting_generation_logged", false).apply()
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
-            root.recycle()
-            return
+        if (!prefs.getBoolean("context_limit_notice_logged", false)) {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_USER_ACTION_REQUIRED",
+                CHATGPT_PACKAGE, "exact_control_detected=true auto_navigation=false composer_modified=false")
+            prefs.edit().putBoolean("context_limit_notice_logged", true).apply()
         }
-        val queue = ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
-        var button: AccessibilityNodeInfo? = null
-        var phraseVisible = false
-        while (queue.isNotEmpty()) {
-            val node = queue.removeFirst()
-            if (node.packageName?.toString() == CHATGPT_PACKAGE) {
-                val textLabel = node.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                val descriptionLabel = node.contentDescription?.toString()
-                    ?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                // ChatGPT may expose the exact control label in either field,
-                // while the other field contains extra accessibility metadata.
-                val exactContinueLabel = textLabel == "continue in a new chat" ||
-                    descriptionLabel == "continue in a new chat"
-                if (exactContinueLabel) {
-                    phraseVisible = true
-                    if (node.isVisibleToUser) {
-                        val target = if (node.isClickable) {
-                            AccessibilityNodeInfo.obtain(node)
-                        } else {
-                            findClickableAncestor(node, 5, "continue in a new chat")
-                        }
-                        if (target != null && target.isVisibleToUser) {
-                            button = target
-                            while (queue.isNotEmpty()) queue.removeFirst().recycle()
-                            break
-                        } else {
-                            target?.recycle()
-                        }
-                    }
-                }
-                for (i in 0 until node.childCount) {
-                    val child = node.getChild(i)
-                    if (child != null) {
-                        if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
-                        else child.recycle()
-                    }
-                }
-            }
-            if (button !== node) node.recycle()
-        }
-        while (queue.isNotEmpty()) queue.removeFirst().recycle()
-
-        if (!phraseVisible) {
-            prefs.edit().putBoolean("context_continue_clicked", false).apply()
-            return
-        }
-        // Text quoted in conversation history is not a navigation trigger.
-        // Require the exact visible clickable control before creating a handoff.
-        val selected = button
-        if (selected == null) {
-            if (phraseVisible) {
-                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_NOT_CLICKABLE",
-                    CHATGPT_PACKAGE, "exact_label_visible=true no_clickable_control_found=true")
-            }
-            return
-        }
-        if (!prefs.getBoolean("context_handoff_pending", false)) {
-            val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
-                .find(captured)?.groupValues?.get(1)
-                ?: prefs.getString("pending_action_id", "").orEmpty()
-            val snapshot = buildContextSnapshot(prefs)
-            prefs.edit()
-                .putInt("context_handoff_retry_count", 0)
-                .putString("context_handoff_snapshot", snapshot)
-                .putString("context_handoff_old_action_id", oldActionId)
-                .putBoolean("context_handoff_pending", true)
-                .putBoolean("context_handoff_action_clicked", false)
-                .remove("context_handoff_click_time")
-                .apply()
-            // If the old conversation already contains this exact unsent result,
-            // hold it for the new chat and cancel the queued send.
-            val pendingId = prefs.getString("pending_action_id", null)
-            val pendingResult = prefs.getString("pending_action_result", null)
-            if (pendingId != null && !pendingResult.isNullOrBlank() &&
-                prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
-                pendingSendRunnable?.let(mainHandler::removeCallbacks)
-                pendingSendRunnable = null
-                scheduledPendingSendId = null
-                val activeRoot = rootInActiveWindow
-                if (activeRoot != null && activeRoot.packageName?.toString() == CHATGPT_PACKAGE) {
-                    val composer = findNode(activeRoot) { it.isEditable }
-                    if (composer != null) {
-                        val draft = try { composer.text?.toString().orEmpty() } finally { composer.recycle() }
-                        if (draft.filterNot { it.isWhitespace() } ==
-                            pendingResult.filterNot { it.isWhitespace() }) {
-                            val clearRoot = rootInActiveWindow
-                            if (clearRoot != null && clearRoot.packageName?.toString() == CHATGPT_PACKAGE) {
-                                val clearComposer = findNode(clearRoot) { it.isEditable }
-                                if (clearComposer != null) {
-                                    val args = Bundle().apply {
-                                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
-                                    }
-                                    try { clearComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }
-                                    finally { clearComposer.recycle() }
-                                }
-                            } else clearRoot?.recycle()
-                        }
-                    }
-                } else activeRoot?.recycle()
-                prefs.edit().putString("pending_action_stage", "WAITING_NEW_CHAT").apply()
-                recordEvent(System.currentTimeMillis(), "ACTION_RESULT_HELD_FOR_CONTEXT_HANDOFF",
-                    CHATGPT_PACKAGE, "id=" + pendingId + " old_chat_send_cancelled=true")
-            }
-        }
-        // If the exact control remains visible after a successful click, the
-        // navigation did not complete. Retry after a short cooldown instead of
-        // permanently treating ACTION_CLICK=true as proof of a transition.
-        val previousClick = prefs.getLong("context_handoff_click_time", 0L)
-        if (prefs.getBoolean("context_continue_clicked", false) &&
-            previousClick > 0L && System.currentTimeMillis() - previousClick < 1800L) {
-            selected.recycle()
-            return
-        }
-        val bounds = Rect()
-        selected.getBoundsInScreen(bounds)
-        val accessibilityClick = try {
-            selected.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        } finally {
-            selected.recycle()
-        }
-        // Some ChatGPT builds expose a clickable ancestor but reject ACTION_CLICK.
-        // Only after matching the exact context-control label, try one bounded tap.
-        val gestureDispatched = if (!accessibilityClick) dispatchTap(bounds) else false
-        val clicked = accessibilityClick || gestureDispatched
-        if (clicked) {
-            prefs.edit()
-                .putBoolean("context_continue_clicked", true)
-                .putBoolean("context_handoff_pending", true)
-                .putBoolean("context_handoff_action_clicked", true)
-                .putLong("context_handoff_click_time", System.currentTimeMillis())
-                .apply()
-        } else {
-            prefs.edit()
-                .putBoolean("context_continue_clicked", false)
-                .putBoolean("context_handoff_action_clicked", false)
-                .apply()
-        }
-        recordEvent(System.currentTimeMillis(),
-            if (clicked) "CONTEXT_CONTINUE_CLICKED" else "CONTEXT_CONTINUE_CLICK_FAILED",
-            CHATGPT_PACKAGE, "accessibility_click=$accessibilityClick gesture_dispatched=$gestureDispatched bounds=${bounds.flattenToString()}")
     }
 
     // ChatGPT sometimes exposes the button label on a non-clickable child.
@@ -589,6 +443,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     .putLong("heartbeat_last_verified_time", verifiedAt)
                     .putLong("heartbeat_next_due_time", verifiedAt + HEARTBEAT_INTERVAL_MS)
                     .putBoolean("heartbeat_due", false)
+                    .remove("heartbeat_in_flight_id")
                     .remove("heartbeat_last_defer_reason")
                     .apply()
                 recordEvent(verifiedAt, "HEARTBEAT_DELIVERY_VERIFIED", CHATGPT_PACKAGE,
@@ -855,6 +710,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (requestId in processed ||
             prefs.getString("pending_action_id", null) == requestId
         ) return
+        val existingPendingId = prefs.getString("pending_action_id", null)
+        if (!existingPendingId.isNullOrBlank()) {
+            recordEvent(System.currentTimeMillis(), "ACTION_WAITING_FOR_PENDING_ACTION",
+                CHATGPT_PACKAGE, "id=" + requestId + " pending_id=" + existingPendingId)
+            return
+        }
 
         // The action marker can become visible before ChatGPT finishes streaming.
         // Leave it unconsumed; later accessibility events will retry after Stop disappears.
@@ -1246,6 +1107,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
         if (now < dueAt) return
+        val heartbeatInFlight = prefs.getString("heartbeat_in_flight_id", null)
+        if (!heartbeatInFlight.isNullOrBlank()) {
+            if (prefs.getString("heartbeat_last_defer_reason", "") != "HEARTBEAT_UNCONFIRMED") {
+                prefs.edit().putString("heartbeat_last_defer_reason", "HEARTBEAT_UNCONFIRMED").apply()
+                recordEvent(now, "HEARTBEAT_DEFERRED", CHATGPT_PACKAGE,
+                    "reason=HEARTBEAT_UNCONFIRMED id=" + heartbeatInFlight)
+            }
+            return
+        }
         prefs.edit().putBoolean("heartbeat_due", true).apply()
         fun defer(reason: String) {
             if (prefs.getString("heartbeat_last_defer_reason", "") != reason) {
@@ -1286,6 +1156,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val message = "ODIN_HEARTBEAT id=" + requestId +
             " status=RUNNING time=" + formatTimestamp(now) + " monitoring=ACTIVE"
         prefs.edit()
+            .putString("heartbeat_in_flight_id", requestId)
             .putString("pending_action_id", requestId)
             .putString("pending_action_result", message)
             .putString("pending_action_tool", "HEARTBEAT")
@@ -1493,8 +1364,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     private fun clearPendingAction() {
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
-            .remove("pending_action_id").remove("pending_action_result")
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val edit = prefs.edit()
+        if (prefs.getString("pending_action_tool", "") == "HEARTBEAT") {
+            edit.remove("heartbeat_in_flight_id")
+        }
+        edit.remove("pending_action_id").remove("pending_action_result")
             .remove("pending_action_tool").remove("pending_action_stage").remove("pending_action_submit_time")
             .remove("pending_action_last_attempt")
             .remove("pending_action_detected_time")
