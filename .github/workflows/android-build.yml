@@ -1,4 +1,4 @@
-name: Android diagnostic APK # build HERMES 0.4.2 retry fix
+name: Android diagnostic APK # build HERMES 0.4.9 clickable ancestor fix
 
 on:
   push:
