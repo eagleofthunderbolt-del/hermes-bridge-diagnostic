@@ -96,13 +96,21 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .apply()
         val root = rootInActiveWindow
         if (root == null) {
-            recordEvent(eventTime, eventTypeName(eventType), eventPackage, "NO_ACTIVE_ROOT")
+            val lastLog = prefs.getLong("last_no_active_root_log_time", 0L)
+            if (eventTime - lastLog >= 5000L) {
+                prefs.edit().putLong("last_no_active_root_log_time", eventTime).apply()
+                recordEvent(eventTime, eventTypeName(eventType), eventPackage, "NO_ACTIVE_ROOT")
+            }
             return
         }
         val rootPackage = root.packageName?.toString().orEmpty()
         if (rootPackage != CHATGPT_PACKAGE) {
             root.recycle()
-            recordEvent(eventTime, eventTypeName(event.eventType), eventPackage, "REJECTED_ROOT_NOT_CHATGPT: " + rootPackage)
+            val lastLog = prefs.getLong("last_rejected_root_log_time", 0L)
+            if (eventTime - lastLog >= 5000L) {
+                prefs.edit().putLong("last_rejected_root_log_time", eventTime).apply()
+                recordEvent(eventTime, eventTypeName(eventType), eventPackage, "REJECTED_ROOT_NOT_CHATGPT: " + rootPackage)
+            }
             return
         }
 
@@ -171,11 +179,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val captured = textOutput.toString().take(MAX_CHARS)
         val timestamp = System.currentTimeMillis()
-        val eventName = eventTypeName(event.eventType)
+        val eventName = eventTypeName(eventType)
         val metadata = buildString {
             append("Captured: ").append(formatTimestamp(timestamp)).append('\n')
-            append("Event: ").append(eventName).append(" (").append(event.eventType).append(")\n")
-            append("Event package: ").append(event.packageName).append('\n')
+            append("Event: ").append(eventName).append(" (").append(eventType).append(")\n")
+            append("Event package: ").append(eventPackage).append('\n')
             append("Active root package: ").append(rootPackage).append('\n')
             append("Visited nodes: ").append(visited).append(" / ").append(MAX_NODES).append('\n')
             append("Nodes containing text/description: ").append(textNodes).append('\n')
