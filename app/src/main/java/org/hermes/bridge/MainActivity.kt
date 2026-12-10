@@ -54,13 +54,13 @@ class MainActivity : Activity() {
         }
         val updateButton = Button(this).apply {
             text = "Update Odin"
-            setOnClickListener {
-                isEnabled = false
-                text = "Checking releases..."
+            setOnClickListener { clickedView ->
+                clickedView.isEnabled = false
+                (clickedView as Button).text = "Checking releases..."
                 UpdateManager.checkForUpdate(this@MainActivity) { result ->
                     runOnUiThread {
-                        isEnabled = true
-                        text = "Update Odin"
+                        clickedView.isEnabled = true
+                        (clickedView as Button).text = "Update Odin"
                         Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                         if (result.updateReady) {
                             val installMessage = UpdateManager.installDownloadedUpdate(this@MainActivity)
