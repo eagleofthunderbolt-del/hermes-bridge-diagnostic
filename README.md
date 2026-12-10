@@ -1,38 +1,45 @@
-# HERMES Bridge Diagnostic (Milestone 1)
+# HERMES Bridge (Milestone 1)
 
-This is an early, read-only Android diagnostic for the HERMES project. Its sole purpose is to test whether Android Accessibility exposes visible text from the ChatGPT Android app on the target tablet.
+HERMES is an experimental Android bridge intended to connect the user's existing ChatGPT conversation to a narrowly controlled set of Android tools. GPT-6 in that existing ChatGPT conversation remains the primary reasoner and user-facing assistant.
 
-## What this build does
-- Watches accessibility events from the ChatGPT Android package only.
-- Reads text and content descriptions exposed in the active accessibility tree.
-- Shows the most recently captured text inside this diagnostic app.
-- Stores that diagnostic text locally in the app's private SharedPreferences.
+The target multi-model architecture is documented in [docs/architecture-multimodel.md](docs/architecture-multimodel.md). It adds independent chatbot reviewers (for example Claude, Gemini and Grok) behind provider adapters. Reviewer models critique proposals but never authorize or execute Android actions. The deterministic Security Engine remains the only authorization boundary.
 
-## What it does NOT do
-- It does not click buttons, type, send messages, or submit anything.
-- It does not execute shell commands or run arbitrary instructions.
-- It does not make network requests or send captured text off the device.
-- It does not read other apps' accessibility trees.
+## Current build: 0.4.9
 
-## Privacy and permission
-Android Accessibility is a powerful permission. When enabled, this service can inspect text exposed by the ChatGPT app's accessibility tree. The code filters events to the ChatGPT package and saves the captured text locally. Do not enable it unless you are comfortable granting that access. You can disable it at any time in Android Accessibility Settings, or uninstall the app.
+The current app is an experimental prototype. It:
+- Watches accessibility events from the ChatGPT Android package.
+- Reads text and content descriptions exposed in the active ChatGPT accessibility tree.
+- Shows captured text and diagnostic event history locally.
+- Recognizes one narrow action type: `DEVICE_TIME`.
+- Attempts to insert the device timestamp into the ChatGPT composer and submit it using labelled controls, composer-relative geometry or IME action.
+- Records a pending submission and attempts to verify that the composer is empty and the exact result appears in the conversation.
+- Attempts to activate ChatGPT's exact **Continue in a new chat** context-limit option.
+
+A successful build is not proof that the app works on physical hardware. The 0.4.9 APK compiles, but its send behavior and context-limit continuation still require testing on the target Samsung tablet.
+
+## Not implemented yet
+
+- Reliable, end-to-end same-conversation message submission.
+- Multi-provider API adapters for Claude, Gemini, Grok, DeepSeek, Qwen or other models.
+- Multi-model critique/debate orchestration.
+- Durable task queue and robust process recovery.
+- Full context and task restoration after ChatGPT opens a new conversation.
+- General Android tool registry or unrestricted device automation.
+
+Do not treat any of these as completed merely because they appear in the architecture document.
+
+## Security and privacy
+
+Android Accessibility is a powerful permission. The service is intended to inspect the ChatGPT package only. The current prototype has a narrow action allowlist and does not provide general shell execution.
+
+Future model-provider adapters must send only minimal task context, must not receive Android execution credentials, and must keep API secrets out of the APK, source repository, prompts and logs. Model output is untrusted input. Deterministic code, not AI agreement, must validate and authorize every device action. Never enable root, Shizuku or unrestricted shell access just to expand the prototype's capabilities.
+
+You can pause monitoring in the app or disable the accessibility service in Android settings.
 
 ## Build
-The GitHub Actions workflow builds a debug APK using JDK 17, Gradle 8.9, and Android SDK 35. The APK is unsigned beyond Android's standard debug signing and is for testing only.
 
-## Test procedure
-1. Download and install the debug APK from the GitHub Actions artifact.
-2. Open HERMES Bridge Diagnostic and choose **Open Accessibility Settings**.
-3. Enable **HERMES ChatGPT Read-only Diagnostic**.
-4. Return to the ChatGPT app and open an ordinary conversation.
-5. Return to HERMES Bridge Diagnostic and check whether text appears.
-6. Repeat after scrolling to a different part of the conversation.
+GitHub Actions builds a debug APK using JDK 17, Gradle 8.9 and Android SDK 35. The APK is debug-signed and intended for testing, not production distribution. A source commit alone is not a compiled APK.
 
-A successful read-only capture is only the first test. It does not prove that HERMES can reliably detect complete assistant responses or send results back into the same conversation. Those require separate, later milestones.
+## Target device
 
-## Device requirements
-Android 8.0 (API 26) or newer. The intended test device is Android 12. This project has not yet been tested on physical hardware.
-
-
-## Build status
-The APK is produced by the GitHub Actions workflow after a successful run. A source commit alone is not a compiled APK.
+The intended test device is a Samsung Galaxy Tab SM-T505N running Android 12. Physical-device compatibility and behavior must be confirmed by testing on that tablet.
