@@ -96,7 +96,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             ).append('\n')
             append("Event: ").append(eventName).append(" (").append(event.eventType).append(")\n")
             append("Event package: ").append(event.packageName).append('\n')
-            append("Active root package: ").append(root.packageName).append('\n')
+            append("Active root package: ").append(rootPackage).append('\n')
             append("Visited nodes: ").append(visited).append(" / ").append(MAX_NODES).append('\n')
             append("Nodes containing text/description: ").append(textNodes).append('\n')
             append("Clickable nodes: ").append(clickableNodes).append('\n')
