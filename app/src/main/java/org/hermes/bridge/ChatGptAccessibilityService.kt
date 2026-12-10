@@ -416,7 +416,6 @@ class ChatGptAccessibilityService : AccessibilityService() {
         } finally {
             composer.recycle()
         }
-        root.recycle()
 
         val normalizedDraft = draft.filterNot { it.isWhitespace() }
         val normalizedResult = result.filterNot { it.isWhitespace() }
@@ -503,7 +502,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         } else {
             prefs.edit().putLong("pending_action_submit_time", System.currentTimeMillis()).apply()
             recordEvent(System.currentTimeMillis(), "ACTION_SUBMIT_TRIGGERED_WAITING_VERIFY",
-                CHATGPT_PACKAGE, "id=$id method=" + if (click) "ACCESSIBILITY_CLICK" else "GESTURE_TAP" +
+                CHATGPT_PACKAGE, "id=$id method=" + (if (click) "ACCESSIBILITY_CLICK" else "GESTURE_TAP") +
                     " bounds=" + selected.second.flattenToString())
         }
     }
