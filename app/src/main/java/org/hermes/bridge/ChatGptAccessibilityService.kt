@@ -123,9 +123,13 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
 
-        val textOutput = StringBuilder()
-        val seenText = HashSet<String>()
-        val nodeOutput = StringBuilder()
+        // Privacy-minimized scan: traverse only ChatGPT's accessibility tree, but do
+        // not collect, persist, or expose ordinary conversation text. Retain only
+        // explicit Odin markers, the exact context handoff phrase, or a pending
+        // result that must be verified.
+        val relevantOutput = StringBuilder()
+        val pendingResult = prefs.getString("pending_action_result", null).orEmpty()
+        val seenRelevant = HashSet<String>()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var visited = 0
@@ -133,99 +137,71 @@ class ChatGptAccessibilityService : AccessibilityService() {
         var clickableNodes = 0
         var editableNodes = 0
 
+        fun inspectCandidate(value: String) {
+            val candidate = value.trim()
+            if (candidate.isEmpty()) return
+            val relevant = candidate.contains("ODIN_ACTION:", ignoreCase = true) ||
+                candidate.contains("HERMES_ACTION:", ignoreCase = true) ||
+                candidate.contains("[[ODIN_ACTION:", ignoreCase = true) ||
+                candidate.contains("continue in a new chat", ignoreCase = true) ||
+                (pendingResult.isNotBlank() && candidate.contains(pendingResult))
+            if (relevant && seenRelevant.add(candidate) &&
+                relevantOutput.length < MAX_CHARS
+            ) {
+                relevantOutput.append(candidate).append('\\n')
+            }
+        }
+
         while (queue.isNotEmpty() && visited < MAX_NODES) {
             val node = queue.removeFirst()
             visited++
             try {
                 if (node.packageName?.toString() != CHATGPT_PACKAGE) continue
-
-                val text = node.text?.toString()?.trim().orEmpty()
-                val description = node.contentDescription?.toString()?.trim().orEmpty()
-                if (text.isNotEmpty() || description.isNotEmpty()) {
-                    textNodes++
-                    appendValue(textOutput, seenText, text)
-                    appendValue(textOutput, seenText, description)
-                }
+                val text = node.text?.toString().orEmpty()
+                val description = node.contentDescription?.toString().orEmpty()
+                if (text.isNotBlank() || description.isNotBlank()) textNodes++
+                inspectCandidate(text)
+                inspectCandidate(description)
                 if (node.isClickable) clickableNodes++
                 if (node.isEditable) editableNodes++
-
-                if (nodeOutput.length < MAX_NODE_REPORT_CHARS &&
-                    (text.isNotEmpty() || description.isNotEmpty() ||
-                        node.isClickable || node.isEditable)
-                ) {
-                    val className = node.className?.toString() ?: "unknown"
-                    val viewId = node.viewIdResourceName ?: "no-view-id"
-                    val flags = buildList {
-                        if (node.isClickable) add("clickable")
-                        if (node.isEditable) add("editable")
-                        if (node.isFocusable) add("focusable")
-                        if (node.isScrollable) add("scrollable")
-                    }.joinToString(",").ifEmpty { "no-special-flags" }
-                    nodeOutput.append("class=").append(className)
-                        .append(" | id=").append(viewId)
-                        .append(" | ").append(flags).append('\n')
-                    if (text.isNotEmpty()) nodeOutput.append("  text: ").append(text).append('\n')
-                    if (description.isNotEmpty()) nodeOutput.append("  description: ").append(description).append('\n')
-                    nodeOutput.append('\n')
-                }
-
                 for (i in 0 until node.childCount) {
                     val child = node.getChild(i)
                     if (child != null) {
-                        if (child.packageName?.toString() == CHATGPT_PACKAGE) {
-                            queue.add(child)
-                        } else {
-                            child.recycle()
-                        }
+                        if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
+                        else child.recycle()
                     }
                 }
             } finally {
                 node.recycle()
             }
         }
-
         while (queue.isNotEmpty()) queue.removeFirst().recycle()
 
-        val captured = textOutput.toString().take(MAX_CHARS)
+        val captured = relevantOutput.toString().take(MAX_CHARS)
         val timestamp = System.currentTimeMillis()
         val eventName = eventTypeName(eventType)
+        // Store metadata only. No transcript text or full accessibility-node dump.
         val metadata = buildString {
-            append("Captured: ").append(formatTimestamp(timestamp)).append('\n')
-            append("Event: ").append(eventName).append(" (").append(eventType).append(")\n")
-            append("Event package: ").append(eventPackage).append('\n')
-            append("Active root package: ").append(rootPackage).append('\n')
-            append("Visited nodes: ").append(visited).append(" / ").append(MAX_NODES).append('\n')
-            append("Nodes containing text/description: ").append(textNodes).append('\n')
-            append("Clickable nodes: ").append(clickableNodes).append('\n')
-            append("Editable nodes: ").append(editableNodes).append('\n')
-            append("Captured characters: ").append(captured.length)
+            append("Captured: ").append(formatTimestamp(timestamp)).append('\\n')
+            append("Event: ").append(eventName).append(" (").append(eventType).append(")\\n")
+            append("Event package: ").append(eventPackage).append('\\n')
+            append("Active root package: ").append(rootPackage).append('\\n')
+            append("Visited nodes: ").append(visited).append(" / ").append(MAX_NODES).append('\\n')
+            append("Nodes containing text/description: ").append(textNodes).append('\\n')
+            append("Clickable nodes: ").append(clickableNodes).append('\\n')
+            append("Editable nodes: ").append(editableNodes).append('\\n')
+            append("Relevant marker characters: ").append(captured.length)
         }
-
         if (captured.isNotBlank()) {
-            val previousText = prefs.getString("latest_text", null)
-            if (captured == previousText) {
-                // Persist this counter in batches; repeated identical UI callbacks are common.
-                pendingDuplicateCaptureCount++
-                if (pendingDuplicateCaptureCount >= 10) {
-                    prefs.edit().putInt(
-                        "duplicate_capture_count",
-                        prefs.getInt("duplicate_capture_count", 0) + pendingDuplicateCaptureCount
-                    ).apply()
-                    pendingDuplicateCaptureCount = 0
-                }
-            } else {
-                prefs.edit()
-                    .putString("latest_text", captured)
-                    .putString("latest_meta", metadata)
-                    .putString("latest_nodes", nodeOutput.toString().take(MAX_NODE_REPORT_CHARS))
-                    .putLong("latest_capture_time", timestamp)
-                    .apply()
-                incrementCounter("capture_count")
-            }
+            prefs.edit()
+                .putString("latest_meta", metadata)
+                .putString("latest_nodes", "")
+                .putLong("latest_capture_time", timestamp)
+                .apply()
+            incrementCounter("capture_count")
         }
 
-        // Only perform the additional context-limit tree scan when its exact UI phrase
-        // is present, or when a saved handoff is already active.
+        // Context handoff and action detection now see only explicitly relevant text.
         val contextHandoffPending = prefs.getBoolean("context_handoff_pending", false)
         if (captured.contains("continue in a new chat", ignoreCase = true) || contextHandoffPending) {
             processContextLimitContinuation()
@@ -599,7 +575,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     private fun processHermesAction(captured: String) {
-        val match = Regex("(?:HERMES|ODIN)_ACTION: (DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
+        val match = Regex("(?:\\[\\[ODIN_ACTION:\\s*|(?:HERMES|ODIN)_ACTION:\\s*)(DEVICE_TIME|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})(?:\\s*\\]\\])?")
             .find(captured) ?: return
         val tool = match.groupValues[1]
         val requestId = match.groupValues[2]
