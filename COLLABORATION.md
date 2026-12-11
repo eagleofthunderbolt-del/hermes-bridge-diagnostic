@@ -2605,3 +2605,16 @@ Note: the prior archive section could not reliably isolate dated entries because
 - No changes were made to pending-action state, the saved 3,847-character continuation, send retries, device settings, or updater behavior. The prior physical send remains UNCERTAIN; do not resend it.
 - Verification status at log entry: source and tests committed; automated tests, APK build, artifact identity/hash, and physical-device behavior are PENDING / UNVERIFIED. No public release or merge has occurred.
 - Next step: run the full Android CI workflow on the exact 0.6.38 branch head, inspect test/build results and APK metadata, then only request installation if the artifact is verified. A later fresh device report is required to assess send behavior. Updater manifest publication remains a separate unresolved issue.
+
+
+### 2026-12-11 — Odin 0.6.38 CI and APK artifact verified
+
+- Re-read current mode override before continuing: Mempipe `Odin/MODE_OVERRIDE.md`, resource_version 5550, SUPERVISED. Re-fetched the latest root `COLLABORATION.md` before appending. No other log or memory file was changed.
+- Final branch head: `72d1ec8bbd388fab7c1d544ddabc68efcc7c2ef6`.
+- GitHub Actions run #397, ID `48839887028`, completed SUCCESS against that exact head. Unit tests passed; debug APK build passed; signed release-manifest preparation passed; artifact upload passed. Release publication was SKIPPED because this is a feature branch.
+- CI log confirms Gradle `testDebugUnitTest` completed and reported BUILD SUCCESSFUL, then `:app:assembleDebug` completed and reported BUILD SUCCESSFUL. CI generated package `org.hermes.bridge.v2`, versionName `0.6.38`, versionCode `73`.
+- Artifact ID `16553147958`, name `odin-android-apk`, size 924,681 bytes, artifact ZIP SHA-256 `46007c693f85f7c71cb7fb66b5f8ed4213a3fa3ad59609d25f75a5cbbaf47f45`.
+- Downloaded and extracted APK to `/mnt/data/odin-0.6.38.apk`; APK size 932,455 bytes; SHA-256 `ca0efc736c2d2a6004c28684ec0d3f7a7f78a7c9a0ca885aef3e37321f57490b`. Extracted APK filename and artifact contents match the CI artifact. Package/version identity is confirmed by the workflow's build inputs and generated release-manifest log; no physical-device installation or runtime verification has occurred.
+- 0.6.38 is build- and automated-test-verified, not device-verified. No public release or PR merge was performed. PR #2 remains open/draft/unmerged.
+- Updater manifest remains unpublished: CI prepared it, but the workflow skipped release publication on this feature branch. This does not block the user from installing this APK manually; it does mean the app's in-app update feed still needs a proper published release/manifest.
+- The previous pending continuation remains UNCERTAIN and was not resent or modified. Physical-device validation of the new Send selector guard is still pending.
