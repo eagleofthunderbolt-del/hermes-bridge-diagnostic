@@ -189,3 +189,29 @@ Automated tests added:
 Physical-device verification is still required. This candidate does not prove
 the old result is currently visible or that the full request/response lifecycle
 works on the Samsung tablet.
+
+## Odin 0.6.23 candidate — explicitly confirmed DIAGNOSTICS recovery
+
+Observed issue:
+- On installed 0.6.22, pending action `post-recovery-check-062` remains
+  `DIAGNOSTICS` / `SEND_ATTEMPTED` / `UNCERTAIN`, with the saved 6,856-character
+  result intact.
+- The device report showed the composer empty and the pending action preserved.
+- The user then explicitly confirmed the result was not delivered and asked to
+  proceed with recovery.
+
+Change:
+- Extend the existing deterministic `CONFIRM_NOT_SENT` guard to accept only
+  `DEVICE_TIME` or `DIAGNOSTICS`, still requiring exact target/pending ID match,
+  `SEND_ATTEMPTED`, and `UNCERTAIN`.
+- Reuse the existing safe recovery path: inspect the current composer, restore
+  only into an empty composer or accept the exact saved result already there,
+  preserve unrelated drafts, then schedule the existing labeled-send workflow.
+- No automatic resend, no change to read-only delivery verification, no
+  heartbeat changes, and no changes to other action types.
+- Add tests for DIAGNOSTICS acceptance and rejection of mismatched IDs, tools,
+  stages, verification states, and blank target IDs.
+- Bump to Odin 0.6.23 / versionCode 58 only after related source/test/doc edits.
+
+Device verification remains pending. This entry records the intended scoped
+change and user confirmation, not a completed build or a successful resend.

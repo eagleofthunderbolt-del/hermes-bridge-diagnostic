@@ -18,7 +18,7 @@ internal fun canConfirmNotSentRecovery(
 ): Boolean =
     targetId.isNotBlank() &&
         pendingId == targetId &&
-        pendingTool == "DEVICE_TIME" &&
+        (pendingTool == "DEVICE_TIME" || pendingTool == "DIAGNOSTICS") &&
         pendingStage == "SEND_ATTEMPTED" &&
         verificationState == "UNCERTAIN"
 
