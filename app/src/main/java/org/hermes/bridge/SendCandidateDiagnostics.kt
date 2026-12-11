@@ -44,3 +44,44 @@ internal object SendCandidateDiagnostics {
     private fun token(value: String): String =
         value.replace(Regex("[\\s|\\r\\n]+"), "_").take(120).ifBlank { "none" }
 }
+
+
+internal data class SendCandidateSelectionMetrics(
+    val candidateIndex: Int,
+    val targetAreaPx: Long,
+    val composerAreaPx: Long,
+    val distanceToComposerPx: Long,
+    val composerMaxDimensionPx: Int,
+    val ancestorDepth: Int,
+    val sourceMatch: String,
+    val targetHasSendLabel: Boolean
+)
+
+internal object SendCandidateSelector {
+    fun select(candidates: List<SendCandidateSelectionMetrics>): SendCandidateSelectionMetrics? =
+        candidates.asSequence()
+            .filter { candidate ->
+                candidate.targetAreaPx > 0L &&
+                    candidate.composerAreaPx > 0L &&
+                    candidate.targetAreaPx <= candidate.composerAreaPx / 2L &&
+                    candidate.composerMaxDimensionPx > 0 &&
+                    candidate.distanceToComposerPx >= 0L &&
+                    candidate.distanceToComposerPx <= candidate.composerMaxDimensionPx / 2L &&
+                    candidate.ancestorDepth >= 0
+            }
+            .sortedWith(
+                compareBy<SendCandidateSelectionMetrics> { it.distanceToComposerPx }
+                    .thenByDescending { it.targetHasSendLabel }
+                    .thenBy { it.ancestorDepth }
+                    .thenBy { sourceMatchRank(it.sourceMatch) }
+                    .thenBy { it.candidateIndex }
+            )
+            .firstOrNull()
+
+    private fun sourceMatchRank(sourceMatch: String): Int = when (sourceMatch) {
+        "CONTENT_DESCRIPTION" -> 0
+        "RESOURCE_ID" -> 1
+        "TEXT" -> 2
+        else -> 3
+    }
+}

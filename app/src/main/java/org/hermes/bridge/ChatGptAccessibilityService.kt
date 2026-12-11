@@ -1697,15 +1697,40 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 " candidate_logs=" + candidates.size.coerceAtMost(12) +
                 " omitted_candidate_logs=" + (candidates.size - 12).coerceAtLeast(0))
 
-        // Preserve the existing selection behavior. The trace now records the exact
-        // candidate metadata and the rule that selected it, without changing clicks.
-        val selected = candidates.firstOrNull()
+        // Rank only compact, enabled targets close to the composer. A broad clickable
+        // ancestor is not a Send control merely because a labelled descendant exists.
+        val selection = SendCandidateSelector.select(candidates.map { candidate ->
+            val target = candidate.bounds
+            val composerWidth = bounds.width().coerceAtLeast(0)
+            val composerHeight = bounds.height().coerceAtLeast(0)
+            val dx = maxOf(bounds.left - target.right, target.left - bounds.right, 0)
+            val dy = maxOf(bounds.top - target.bottom, target.top - bounds.bottom, 0)
+            SendCandidateSelectionMetrics(
+                candidateIndex = candidate.snapshot.candidateIndex,
+                targetAreaPx = target.width().toLong().coerceAtLeast(0L) *
+                    target.height().toLong().coerceAtLeast(0L),
+                composerAreaPx = composerWidth.toLong() * composerHeight.toLong(),
+                distanceToComposerPx = kotlin.math.sqrt(
+                    dx.toDouble() * dx.toDouble() + dy.toDouble() * dy.toDouble()
+                ).toLong(),
+                composerMaxDimensionPx = maxOf(composerWidth, composerHeight),
+                ancestorDepth = candidate.snapshot.ancestorDepth,
+                sourceMatch = candidate.snapshot.sourceMatch,
+                targetHasSendLabel = candidate.snapshot.targetHasSendLabel
+            )
+        })
+        val selected = selection?.let { ranked ->
+            candidates.firstOrNull { it.snapshot.candidateIndex == ranked.candidateIndex }
+        }
         recordEvent(System.currentTimeMillis(), "ACTION_SEND_SELECTION", CHATGPT_PACKAGE,
             "id=$id candidate_count=" + candidates.size +
                 " selected_candidate=" + (selected?.snapshot?.candidateIndex?.toString() ?: "none") +
-                " rule=FIRST_IN_ACCESSIBILITY_TRAVERSAL_ORDER" +
-                (selected?.let { " selected_bounds=" + it.bounds.flattenToString() +
-                    " selected_target_labelled=" + it.snapshot.targetHasSendLabel } ?: ""))
+                " rule=SAFE_EVIDENCE_RANKING" +
+                (selection?.let { " distance_px=" + it.distanceToComposerPx +
+                    " target_area_px=" + it.targetAreaPx +
+                    " composer_area_px=" + it.composerAreaPx +
+                    " ancestor_depth=" + it.ancestorDepth +
+                    " source_match=" + it.sourceMatch } ?: " rejection=NO_SAFE_CANDIDATE"))
         if (selected == null) {
             deferPendingSend(id, if (disabledSendControlVisible) "SEND_CONTROL_DISABLED" else
                 "NO_SEND_CONTROL composerBounds=" + bounds.flattenToString())

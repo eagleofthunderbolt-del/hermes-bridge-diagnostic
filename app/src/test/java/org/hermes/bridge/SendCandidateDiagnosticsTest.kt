@@ -64,3 +64,59 @@ class SendCandidateDiagnosticsTest {
         assertTrue(report.length < 1200)
     }
 }
+
+
+class SendCandidateSelectorTest {
+    private fun candidate(
+        index: Int,
+        area: Long,
+        distance: Long,
+        depth: Int,
+        source: String
+    ) = SendCandidateSelectionMetrics(
+        candidateIndex = index,
+        targetAreaPx = area,
+        composerAreaPx = 350000L,
+        distanceToComposerPx = distance,
+        composerMaxDimensionPx = 876,
+        ancestorDepth = depth,
+        sourceMatch = source,
+        targetHasSendLabel = false
+    )
+
+    @Test
+    fun selectsCompactComposerAdjacentSendCandidateOverBroadEarlierAncestor() {
+        val broadEarlierCandidate = candidate(
+            index = 1, area = 899L * 312L, distance = 1120L,
+            depth = 3, source = "TEXT"
+        )
+        val compactSendCandidate = candidate(
+            index = 2, area = 72L * 72L, distance = 6L,
+            depth = 1, source = "CONTENT_DESCRIPTION"
+        )
+
+        assertTrue(
+            SendCandidateSelector.select(
+                listOf(broadEarlierCandidate, compactSendCandidate)
+            )?.candidateIndex == 2
+        )
+    }
+
+    @Test
+    fun rejectsOversizedOrDistantClickableAncestors() {
+        val oversized = candidate(1, 200000L, 6L, 1, "CONTENT_DESCRIPTION")
+        val distant = candidate(2, 5000L, 500L, 1, "CONTENT_DESCRIPTION")
+
+        assertTrue(SendCandidateSelector.select(listOf(oversized, distant)) == null)
+    }
+
+    @Test
+    fun usesDeterministicEvidenceTieBreakers() {
+        val deeper = candidate(1, 5000L, 6L, 2, "TEXT")
+        val shallower = candidate(2, 5000L, 6L, 1, "TEXT")
+
+        assertTrue(
+            SendCandidateSelector.select(listOf(deeper, shallower))?.candidateIndex == 2
+        )
+    }
+}
