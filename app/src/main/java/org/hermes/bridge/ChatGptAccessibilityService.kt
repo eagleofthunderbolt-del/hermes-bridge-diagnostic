@@ -915,19 +915,30 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // may contain the draft text even when the message was never submitted.
         val resultRoot = findChatGptRoot()
         val visibleResultFragments = ArrayList<String>()
+        var resultRootAvailable = false
+        var resultNodesVisited = 0
+        var resultFragmentCharacters = 0
+        var resultTraversalLimited = false
         if (resultRoot != null && resultRoot.packageName?.toString() == CHATGPT_PACKAGE) {
+            resultRootAvailable = true
             val resultQueue = ArrayDeque<AccessibilityNodeInfo>()
             resultQueue.add(resultRoot)
-            var resultNodesVisited = 0
             while (resultQueue.isNotEmpty() && resultNodesVisited < MAX_NODES) {
                 val node = resultQueue.removeFirst()
                 resultNodesVisited++
                 try {
                     if (node.packageName?.toString() != CHATGPT_PACKAGE) continue
-                    // Never count composer text as proof of delivery.
+                    // Never count composer text as proof of delivery. Keep fragment text
+                    // transient only; diagnostics retain counts and match outcome only.
                     if (node.isVisibleToUser && !node.isEditable) {
-                        node.text?.toString()?.takeIf { it.isNotBlank() }?.let(visibleResultFragments::add)
-                        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(visibleResultFragments::add)
+                        node.text?.toString()?.takeIf { it.isNotBlank() }?.let {
+                            visibleResultFragments.add(it)
+                            resultFragmentCharacters = (resultFragmentCharacters + it.length).coerceAtMost(1_000_000)
+                        }
+                        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let {
+                            visibleResultFragments.add(it)
+                            resultFragmentCharacters = (resultFragmentCharacters + it.length).coerceAtMost(1_000_000)
+                        }
                     }
                     for (i in 0 until node.childCount) {
                         val child = node.getChild(i)
@@ -940,6 +951,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     node.recycle()
                 }
             }
+            resultTraversalLimited = resultQueue.isNotEmpty()
             while (resultQueue.isNotEmpty()) resultQueue.removeFirst().recycle()
         } else {
             resultRoot?.recycle()
@@ -947,6 +959,20 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // ChatGPT may split one rendered message across multiple accessibility nodes.
         // Match only a bounded adjacent window of visible, non-composer fragments.
         val exactResultVisible = containsNormalizedResultAcrossFragments(visibleResultFragments, result)
+        val verificationOutcome = when {
+            !resultRootAvailable -> "ROOT_UNAVAILABLE"
+            exactResultVisible -> "MATCH"
+            else -> "NO_MATCH"
+        }
+        prefs.edit()
+            .putLong("send_verify_last_scan_time", System.currentTimeMillis())
+            .putBoolean("send_verify_root_available", resultRootAvailable)
+            .putInt("send_verify_nodes_visited", resultNodesVisited)
+            .putInt("send_verify_fragment_count", visibleResultFragments.size)
+            .putInt("send_verify_fragment_characters", resultFragmentCharacters)
+            .putBoolean("send_verify_traversal_limited", resultTraversalLimited)
+            .putString("send_verify_match_outcome", verificationOutcome)
+            .apply()
         val tool = prefs.getString("pending_action_tool", "DEVICE_TIME") ?: "DEVICE_TIME"
         val verificationState = prefs.getString("pending_action_verification_state", "") ?: ""
         if (shouldRunReadOnlyDiagnosticsDeliveryRecovery(
@@ -1126,6 +1152,19 @@ class ChatGptAccessibilityService : AccessibilityService() {
             ).append('\n')
             append("Pending action verification state: ").append(
                 if (pendingId != null) prefs.getString("pending_action_verification_state", "unset") else "none"
+            ).append('\n')
+            append("Last send verification scan: ").append(
+                SendVerificationDiagnostics.format(
+                    SendVerificationDiagnosticsSnapshot(
+                        scanTime = prefs.getLong("send_verify_last_scan_time", 0L),
+                        rootAvailable = prefs.getBoolean("send_verify_root_available", false),
+                        nodesVisited = prefs.getInt("send_verify_nodes_visited", 0),
+                        fragmentCount = prefs.getInt("send_verify_fragment_count", 0),
+                        fragmentCharacters = prefs.getInt("send_verify_fragment_characters", 0),
+                        traversalLimited = prefs.getBoolean("send_verify_traversal_limited", false),
+                        matchOutcome = prefs.getString("send_verify_match_outcome", "NOT_RUN").orEmpty()
+                    )
+                ) { time -> if (time > 0L) formatTimestamp(time) else "never" }
             ).append('\n')
             append("Pending action submit age ms: ").append(
                 if (pendingId != null && prefs.getLong("pending_action_submit_time", 0L) > 0L)
