@@ -2706,3 +2706,15 @@ Note: the prior archive section could not reliably isolate dated entries because
 - PR #2 remains OPEN, DRAFT, UNMERGED, and reported mergeable=false. No merge or public release was performed.
 - No physical-device behavior is established by this resume. The tablet has not yet supplied diagnostics from Odin 0.6.40, so quarantine and continuation handoff remain PHYSICAL-DEVICE UNVERIFIED. The existing uncertain result must not be manually resent.
 - Next step: install the verified 0.6.40 APK and provide fresh diagnostics after a genuine context-limit handoff occurs. Confirm the archived action ID/tool and saved-result character count remain present with delivery UNCERTAIN and retry disabled, then inspect the new continuation's normal send-verification lifecycle.
+
+
+### 2026-12-11 — Resume review: Odin 0.6.40 quarantine path and repository reconciliation
+
+- Re-read Mempipe `Odin/MODE_OVERRIDE.md`, resource_version 5550: SUPERVISED.
+- Re-fetched the current root `COLLABORATION.md` before this append. This remains the sole ODIN collaboration/work log; no parallel memory or log was changed.
+- Re-inspected the active branch's `ChatGptAccessibilityService.kt`, `PendingActionRecoveryPolicy.kt`, and `app/build.gradle.kts`. The source served for `fix/verified-staged-apk-cleanup-0626` identifies Odin 0.6.40 / versionCode 75 and includes the quarantine policy for a submitted `SEND_ATTEMPTED + UNCERTAIN` action.
+- Confirmed policy conditions from source: quarantine requires a positive submit timestamp and an empty archive slot; blocked/uncertain actions are not eligible for normal send scheduling. This preserves the no-blind-resend invariant.
+- No new physical-device diagnostics were supplied in this resume. Therefore 0.6.40 installation, archive persistence on the tablet, preservation of the 3,847-character uncertain result, and subsequent context-handoff delivery remain PHYSICAL-DEVICE UNVERIFIED. The prior 0.6.38 report is not evidence of 0.6.40 behavior.
+- Repository metadata reconciliation found an inconsistency: fetching files from the named candidate branch returns 0.6.40 / versionCode 75, while the PR #2 metadata endpoint reports an older head SHA and an older PR title/body. Recent repository-wide commit search also returned commits touching a different lowercase `collaboration.md` history. Treat the PR metadata as stale/ambiguous; do not merge or alter PR state on that basis.
+- No application source, device state, pending result, updater state, release, or PR state was changed in this review. No new build was started because the prior exact-head 0.6.40 CI pass is already recorded and no source change is justified without the 0.6.40 device observation.
+- Next evidence required: install the already-built Odin 0.6.40 APK if not already installed, then provide a fresh DIAGNOSTICS report after the exact “Continue in a new chat” control is encountered. Verify the uncertain action is archived with its result preserved and is not resent. If the archive slot is occupied or handoff remains blocked, capture the diagnostics before considering another source change.
