@@ -34,6 +34,7 @@ object UpdateManager {
     private const val PREFS = ChatGptAccessibilityService.PREFS_NAME
     private const val APK_FILE = "odin-update.apk"
     private const val APK_PART_FILE = "odin-update.apk.part"
+    private val STAGED_APK_LOCK = Any()
 
     data class CheckResult(val message: String, val updateReady: Boolean = false)
 
@@ -83,38 +84,40 @@ object UpdateManager {
                 if (targetCode <= installedCode) {
                     CheckResult("Odin is up to date (installed $installedCode, latest $targetCode).")
                 } else {
-                    val apkUrl = manifest.getString("apkUrl")
-                    require(apkUrl.startsWith("https://github.com/$REPOSITORY/releases/download/")) {
-                        "Update rejected: APK is not hosted in the official Odin release."
+                    synchronized(STAGED_APK_LOCK) {
+                        val apkUrl = manifest.getString("apkUrl")
+                        require(apkUrl.startsWith("https://github.com/$REPOSITORY/releases/download/")) {
+                            "Update rejected: APK is not hosted in the official Odin release."
+                        }
+                        val staged = File(appContext.filesDir, APK_FILE)
+                        val alreadyStaged = prefs.getLong("updater_staged_version_code", -1L) == targetCode &&
+                            staged.isFile && sha256(staged) == expectedHash
+                        if (!alreadyStaged) {
+                            val part = File(appContext.filesDir, APK_PART_FILE)
+                            if (part.exists()) part.delete()
+                            downloadHttps(apkUrl, part)
+                            val actualHash = sha256(part)
+                            require(actualHash == expectedHash) {
+                                "Update rejected: downloaded APK checksum does not match the release manifest."
+                            }
+                            val archive = packageInfoFromArchive(appContext, part)
+                            require(archive.packageName == appContext.packageName) {
+                                "Update rejected: APK package name does not match."
+                            }
+                            require(packageVersionCode(archive) == targetCode) {
+                                "Update rejected: APK version does not match the release manifest."
+                            }
+                            if (staged.exists()) staged.delete()
+                            require(part.renameTo(staged)) { "Could not stage the verified APK." }
+                        }
+                        prefs.edit()
+                            .putLong("updater_staged_version_code", targetCode)
+                            .putString("updater_staged_version_name", targetName)
+                            .putString("updater_staged_sha256", expectedHash)
+                            .putString("updater_staged_apk_path", staged.absolutePath)
+                            .putString("updater_phase", "DOWNLOADED_AND_VERIFIED")
+                            .apply()
                     }
-                    val staged = File(appContext.filesDir, APK_FILE)
-                    val alreadyStaged = prefs.getLong("updater_staged_version_code", -1L) == targetCode &&
-                        staged.isFile && sha256(staged) == expectedHash
-                    if (!alreadyStaged) {
-                        val part = File(appContext.filesDir, APK_PART_FILE)
-                        if (part.exists()) part.delete()
-                        downloadHttps(apkUrl, part)
-                        val actualHash = sha256(part)
-                        require(actualHash == expectedHash) {
-                            "Update rejected: downloaded APK checksum does not match the release manifest."
-                        }
-                        val archive = packageInfoFromArchive(appContext, part)
-                        require(archive.packageName == appContext.packageName) {
-                            "Update rejected: APK package name does not match."
-                        }
-                        require(packageVersionCode(archive) == targetCode) {
-                            "Update rejected: APK version does not match the release manifest."
-                        }
-                        if (staged.exists()) staged.delete()
-                        require(part.renameTo(staged)) { "Could not stage the verified APK." }
-                    }
-                    prefs.edit()
-                        .putLong("updater_staged_version_code", targetCode)
-                        .putString("updater_staged_version_name", targetName)
-                        .putString("updater_staged_sha256", expectedHash)
-                        .putString("updater_staged_apk_path", staged.absolutePath)
-                        .putString("updater_phase", "DOWNLOADED_AND_VERIFIED")
-                        .apply()
                     CheckResult("Verified Odin $targetName is downloaded and ready to install.", true)
                 }
             } catch (error: Exception) {
@@ -227,6 +230,7 @@ object UpdateManager {
                     .putLong("updater_completed_time", System.currentTimeMillis())
                     .putBoolean("updater_resume_state_preserved", true)
                     .apply()
+                cleanupVerifiedStagedApk(context, prefs, currentCode, targetCode)
                 stagePostUpdateReport(prefs, message)
                 return message
             }
@@ -235,6 +239,7 @@ object UpdateManager {
         if (phase == "POST_UPDATE_VERIFIED") {
             val message = "Last update verified. Odin state-preservation checkpoint is retained."
             prefs.edit().putString("updater_status", message).apply()
+            cleanupVerifiedStagedApk(context, prefs, currentCode, targetCode)
             return message
         }
         if (phase in setOf("INSTALL_DECLINED_OR_FAILED", "INSTALL_STAGING_FAILED",
@@ -250,6 +255,60 @@ object UpdateManager {
             "DOWNLOADED_AND_VERIFIED" -> "A verified update is ready to install."
             "WAITING_UNKNOWN_SOURCES_PERMISSION" -> "Return after allowing Odin to install updates from this source."
             else -> "Updater state: $phase"
+        }
+    }
+
+    private fun cleanupVerifiedStagedApk(
+        context: Context,
+        prefs: android.content.SharedPreferences,
+        installedCode: Long,
+        targetCode: Long
+    ) {
+        if (targetCode <= 0L || installedCode < targetCode) return
+        synchronized(STAGED_APK_LOCK) {
+            val staged = File(context.filesDir, APK_FILE)
+            if (prefs.getString("updater_staged_apk_path", null) != staged.absolutePath) return
+            val storedCode = prefs.getLong("updater_staged_version_code", -1L)
+            if (storedCode <= 0L || storedCode > installedCode) return
+
+            val fileExists = staged.exists()
+            if (fileExists && !staged.isFile) return
+
+            val archive = if (fileExists) {
+                try {
+                    packageInfoFromArchive(context, staged)
+                } catch (_: Exception) {
+                    return
+                }
+            } else null
+            val actualHash = if (fileExists) {
+                try {
+                    sha256(staged)
+                } catch (_: Exception) {
+                    return
+                }
+            } else null
+
+            val snapshot = StagedApkCleanupSnapshot(
+                recordedPathMatchesCanonical = true,
+                fileExists = fileExists,
+                storedVersionCode = storedCode,
+                apkPackageName = archive?.packageName,
+                apkVersionCode = archive?.let { packageVersionCode(it) },
+                storedSha256 = prefs.getString("updater_staged_sha256", null),
+                actualSha256 = actualHash,
+                installedVersionCode = installedCode,
+                updateTargetVersionCode = targetCode
+            )
+            if (!shouldCleanupStagedApk(snapshot, context.packageName)) return
+            if (fileExists && !staged.delete()) return
+
+            prefs.edit()
+                .remove("updater_staged_version_code")
+                .remove("updater_staged_version_name")
+                .remove("updater_staged_sha256")
+                .remove("updater_staged_apk_path")
+                .apply()
         }
     }
 
