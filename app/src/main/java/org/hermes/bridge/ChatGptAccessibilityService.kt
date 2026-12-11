@@ -788,17 +788,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
     }
 
     private fun processHermesAction(captured: String) {
-        val match = Regex("(?:\\[\\[ODIN_ACTION:\\s*|(?:HERMES|ODIN)_ACTION:\\s*)(DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF|CONFIRM_NOT_SENT)\\s+id=([A-Za-z0-9_-]{1,64})(?:\\s+target=([A-Za-z0-9_-]{1,64}))?(?:\\s*\\]\\])?")
-            .find(captured) ?: return
-        val tool = match.groupValues[1]
-        val requestId = match.groupValues[2]
+        val action = OdinToolRegistry.parse(captured) ?: return
+        val tool = action.tool.name
+        val requestId = action.requestId
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (tool == "CONFIRM_NOT_SENT") {
             val recoveryIds = prefs.getString("processed_action_ids", "").orEmpty()
                 .split(",").filter { it.isNotBlank() }.toSet()
             if (requestId in recoveryIds || isAssistantGenerating()) return
 
-            val targetId = match.groupValues.getOrNull(3).orEmpty()
+            val targetId = action.targetId.orEmpty()
             val pendingId = prefs.getString("pending_action_id", null)
             val pendingTool = prefs.getString("pending_action_tool", null)
             val pendingStage = prefs.getString("pending_action_stage", null)
