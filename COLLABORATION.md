@@ -179,3 +179,14 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Run #344 / ID `48820213893` for the newer candidate was cancelled before a job result was available. It is not a test pass or failure.
 - Evidence: source change PRESENT; previous parser test failure IDENTIFIED; current parser correction and added diagnostics test UNVERIFIED by CI; build/artifact UNVERIFIED; physical notification-listener behavior UNVERIFIED.
 - Next step: run the full unit-test/build workflow on the exact latest PR head. Do not offer an APK until the run and artifact metadata are verified.
+
+
+### 2026-12-11 — Odin 0.6.34 candidate CI compile failure
+
+- Manual workflow run #330 / ID `48820245560` was dispatched against exact branch commit `23998067d834052302a66ee06fe1fe121f6127ea` (Odin 0.6.34 / versionCode 69).
+- JDK/Gradle setup, signing-key restoration, and Android main-source compilation completed. Unit-test source compilation failed before tests could execute.
+- Compiler errors: `ChatHealthSignalsTest.kt` lines 68–74 use `assertTrue` without importing it (`Unresolved reference: assertTrue`). `:app:compileDebugUnitTestKotlin` failed; APK build, manifest preparation, and artifact upload were skipped.
+- The earlier `OdinToolRegistry` token-boundary correction is present in the tested commit's ancestry, but its tests have not yet been rerun because test-source compilation stops first.
+- UI source including the ODIN logo, redesigned MainActivity, notification-access shortcut/status, and diagnostic panels compiled successfully as part of main-source compilation. This is compile evidence only, not a completed APK build or device test.
+- Current evidence: UI MAIN SOURCE COMPILED; AUTOMATED TESTS NOT EXECUTED; BUILD UNVERIFIED; NO APK ARTIFACT; PHYSICAL-DEVICE UI/ICON TEST UNVERIFIED.
+- Next justified correction: add the missing JUnit `assertTrue` import in `ChatHealthSignalsTest.kt`, then rerun the complete workflow on the resulting exact head. Do not offer an APK until unit tests, APK build, and artifact identity checks pass.
