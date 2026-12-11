@@ -284,3 +284,13 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Separate updater issue: CHECK_FAILED because the latest release lacks `odin-update.json`; this does not explain the notification counters. Heartbeat remains disabled by explicit opt-in policy. No pending action is reported.
 - Evidence: accessibility and listener permission/connection PHYSICAL-DEVICE REPORTED; notification receipt/classification/alert path UNVERIFIED. CI/build status for the installed 0.6.34 candidate remains as recorded above; no new build was required for this diagnostic review.
 - Next justified test: with Odin left running, put ChatGPT in the background and allow an ordinary ChatGPT Android notification to arrive. Then run DIAGNOSTICS again. Expected for a normal non-error notification: notification count increases; signal and alert counts remain unchanged. Do not manufacture an error or interrupt connectivity.
+
+
+### 2026-12-11 — USER REPORT: TWO INSTALLED APPS DISPLAYED AS “ODIN” / “Odin”
+
+- User reports two separate Android apps on the tablet: (1) `ODIN` and (2) `Odin`. This is a USER-REPORTED device observation; package IDs, APK origins, versions, signing identities, and functional roles have not yet been identified.
+- Current Android bridge repository candidate is configured as applicationId `org.hermes.bridge.v2`, versionName `0.6.34`, versionCode `69`. This identifies the repository's candidate package, but does not establish which of the two visible app entries it corresponds to on-device.
+- Notify all implementers/reviewers on PR #2: investigate the duplicate-app identity and ownership before any cleanup. Compare each app's Android App info package name, version, installer/source, and signing identity where available; map each package to its repository/build and role.
+- Do NOT instruct the user to uninstall either app, clear app data, rename packages, or migrate state until both identities and their data/service roles are established. Preserve both installations and their local data during investigation.
+- No code, manifest, applicationId, version, or device state was changed in response to this report. No assumption is made that the two entries are duplicate builds; they may be distinct apps or differently named builds.
+- Evidence: TWO VISIBLE APP ENTRIES USER-REPORTED; PACKAGE/BUILD MAPPING UNVERIFIED. Next step: request/obtain the Android App info package name and version for each entry, then trace each to its source repository and decide whether naming/packaging should be consolidated.
