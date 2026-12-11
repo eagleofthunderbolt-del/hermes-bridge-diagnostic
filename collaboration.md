@@ -155,3 +155,25 @@ Build the device-side tool layer as a small typed registry around the existing s
 - Release tag: `odin-v0.6.26`; updater manifest now points to the current repository.
 - New capability: `DEVICE_NETWORK` reports active-network availability, capabilities availability, internet capability, validated/captive-portal state, and coarse transport. It deliberately omits network identifiers.
 - Remaining verification: install 0.6.26 on the Samsung tablet and confirm a real `DEVICE_NETWORK` response, then verify existing actions and delivery safeguards still work. CI success is not physical-device proof.
+
+
+## 2026-12-11 — Consolidate latest ODIN project observations
+
+### User-reported device state
+- Latest diagnostic snapshot supplied in the project conversation reports Odin 0.6.34 / versionCode 69.
+- Android accessibility service is enabled.
+- ChatGPT notification access is enabled.
+- Notification listener state is reported as CONNECTED.
+- The snapshot reports no recorded ChatGPT error signal, no local alert, and signal source `none`.
+- A separate user report says two installed apps appear with similar names: `ODIN` and `Odin`. This is an app-identity/install ambiguity that must be resolved before assuming which package is active.
+
+### Interpretation and constraints
+- Treat the above as user-supplied diagnostic evidence, not independently verified device state.
+- A connected notification listener does not by itself prove that signal detection, event classification, or alert delivery is functioning.
+- Do not infer a signal from missing/empty diagnostic fields. Improve signal-vs-noise detection using explicit event evidence, confidence/quality checks, deduplication, and observable reason codes.
+- Keep diagnostic logging in this `collaboration.md` file only, as requested. Do not write session logs to `odin.md`.
+
+### Current verification boundary
+- The 0.6.26 CI release evidence recorded above belongs to this bridge repository's earlier release and must not be confused with the later user-reported 0.6.34 device snapshot.
+- No new source changes, build, APK publication, or physical-device verification were performed in this log-consolidation step.
+- Next verification should identify the two installed package IDs/version codes, establish which app owns the active notification listener, and capture a fresh end-to-end event trace before claiming signal detection works.
