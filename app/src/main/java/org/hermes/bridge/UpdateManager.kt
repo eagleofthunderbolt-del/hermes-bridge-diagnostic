@@ -300,8 +300,9 @@ object UpdateManager {
                 installedVersionCode = installedCode,
                 updateTargetVersionCode = targetCode
             )
-            if (!shouldCleanupStagedApk(snapshot, context.packageName)) return
-            if (fileExists && !staged.delete()) return
+            if (!deleteStagedApkIfSafe(snapshot, context.packageName) {
+                    staged.delete()
+                }) return
 
             prefs.edit()
                 .remove("updater_staged_version_code")
