@@ -75,3 +75,21 @@ internal fun containsNormalizedResultAcrossFragments(
     }
     return false
 }
+
+
+/**
+ * An uncertain submission may be released from the active queue only after a
+ * full verification pass has observed an empty composer and failed to find the
+ * exact result. It is quarantined, never marked delivered and never replayed.
+ */
+internal fun shouldQuarantineUncertainPendingAction(
+    stage: String?,
+    verificationState: String?,
+    submittedAt: Long,
+    now: Long,
+    ttlMs: Long
+): Boolean = stage == "SEND_ATTEMPTED" &&
+    verificationState == "UNCERTAIN" &&
+    submittedAt > 0L &&
+    now >= submittedAt &&
+    now - submittedAt >= ttlMs
