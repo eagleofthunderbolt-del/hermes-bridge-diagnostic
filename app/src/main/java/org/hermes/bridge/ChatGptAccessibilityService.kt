@@ -816,6 +816,25 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Context handoff retries: ").append(prefs.getInt("context_handoff_retry_count", 0)).append('\n')
             append("Monitoring: ").append(if (prefs.getBoolean(KEY_MONITORING_PAUSED, false)) "PAUSED" else "RUNNING").append('\n')
             append("Service enabled: ").append(isEnabled(this@ChatGptAccessibilityService)).append('\n')
+            append(ChatHealthDiagnostics.format(
+                ChatHealthDiagnosticsSnapshot(
+                    accessEnabled = ChatGptNotificationListener.isAccessEnabled(this@ChatGptAccessibilityService),
+                    listenerConnected = prefs.getBoolean("chat_health_listener_connected", false),
+                    lastConnectedTime = prefs.getLong("chat_health_listener_last_connected_time", 0L),
+                    lastDisconnectedTime = prefs.getLong("chat_health_listener_last_disconnected_time", 0L),
+                    notificationCount = prefs.getInt("chat_health_notification_count", 0),
+                    lastNotificationTime = prefs.getLong("chat_health_last_notification_time", 0L),
+                    signalCount = prefs.getInt("chat_health_signal_count", 0),
+                    lastSignalTime = prefs.getLong("chat_health_last_signal_time", 0L),
+                    lastSignalCategory = prefs.getString("chat_health_last_signal_category", "none").orEmpty(),
+                    alertAttemptCount = prefs.getInt("chat_health_alert_attempt_count", 0),
+                    lastAlertAttemptTime = prefs.getLong("chat_health_last_alert_attempt_time", 0L),
+                    lastAlertPostOutcome = prefs.getString("chat_health_last_alert_post_outcome", "NOT_ATTEMPTED").orEmpty(),
+                    acceptedPostCount = prefs.getInt("chat_health_alert_post_accepted_count", 0),
+                    cooldownSuppressedCount = prefs.getInt("chat_health_alert_cooldown_suppressed_count", 0),
+                    postBlockedCount = prefs.getInt("chat_health_alert_post_blocked_count", 0)
+                )
+            ) { time -> if (time > 0L) formatTimestamp(time) else "never" })
             append("ChatGPT events: ").append(prefs.getInt("chatgpt_event_count", 0)).append('\n')
             append("Coalesced callbacks: ").append(prefs.getInt("coalesced_event_count", 0)).append('\n')
             append("Other-app events: ").append(prefs.getInt("other_event_count", 0)).append('\n')
