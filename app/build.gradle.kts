@@ -10,8 +10,8 @@ android {
         applicationId = "org.hermes.bridge.v2"
         minSdk = 26
         targetSdk = 32
-        versionCode = 52
-        versionName = "0.6.17"
+        versionCode = 53
+        versionName = "0.6.18"
     }
     signingConfigs {
         create("stableDebug") {
@@ -32,4 +32,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }

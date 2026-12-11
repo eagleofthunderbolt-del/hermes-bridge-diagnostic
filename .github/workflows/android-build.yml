@@ -37,6 +37,9 @@ jobs:
           chmod 600 ci/debug.keystore
           keytool -list -v -keystore ci/debug.keystore -storetype PKCS12 -storepass android -alias androiddebugkey | grep -E "SHA256:|Alias name"
 
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build Odin APK
         run: gradle --no-daemon :app:assembleDebug
 

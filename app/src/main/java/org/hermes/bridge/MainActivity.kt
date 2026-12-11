@@ -321,7 +321,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("Odin 0.6.17")
+            appendLine("Odin 0.6.18")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
