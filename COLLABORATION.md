@@ -2729,3 +2729,11 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Re-downloaded artifact ID `16554094409` (928,634-byte ZIP). ZIP SHA-256 verified as `5b1f06eb2b2b0c1e7f425614f76c1be45679bd8d6893e1db3fd484fc64095d51`. Extracted APK `/mnt/data/odin-0.6.40.apk`, 936,403 bytes; SHA-256 `a54cb91446280f41f75a9fef0d4616d7cf1c9146f159d5fe4852fb40337cff27`.
 - No physical-device install, context-control encounter, archive persistence, or handoff runtime behavior is evidenced by this step. No public release, PR merge, or device change occurred. PR #2 remains open/draft/unmerged as last observed.
 - Next required evidence: user installs 0.6.40 and supplies fresh diagnostics after the explicit context-limit handoff is encountered. Verify the old action is shown as quarantined UNCERTAIN with its result preserved, and that the new continuation completes the normal send-verification path. Do not manually resend the old result.
+
+
+### 2026-12-11 — Re-materialize the verified Odin 0.6.40 APK
+
+- Re-downloaded GitHub Actions artifact ID `16554094409` (workflow run #406) from the repository's recorded 0.6.40 CI pass.
+- Artifact ZIP SHA-256 verified as `5b1f06eb2b2b0c1e7f425614f76c1be45679bd8d6893e1db3fd484fc64095d51`; ZIP contains exactly `odin-0.6.40.apk` (936,403 bytes).
+- Extracted APK to `/mnt/data/odin-0.6.40.apk`; APK SHA-256 verified as `a54cb91446280f41f75a9fef0d4616d7cf1c9146f159d5fe4852fb40337cff27`, matching the previously recorded build artifact.
+- This is artifact retrieval and integrity verification only. It does not establish tablet installation or physical-device behavior; no release or PR merge occurred.
