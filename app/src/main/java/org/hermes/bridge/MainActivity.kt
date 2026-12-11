@@ -41,7 +41,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "Odin 0.6.16"
+            text = "Odin 0.6.20"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -321,7 +321,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("Odin 0.6.18")
+            appendLine("Odin 0.6.20")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)

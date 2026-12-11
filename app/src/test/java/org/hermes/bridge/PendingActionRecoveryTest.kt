@@ -59,6 +59,38 @@ class PendingActionRecoveryTest {
     }
 
     @Test
+    fun actionDetectionReconstructsMarkersSplitAcrossAccessibilityFragments() {
+        assertEquals(
+            "ODIN_ACTION: DIAGNOSTICS id=split-42",
+            findActionMarkerAcrossFragments(
+                listOf("older message", "ODIN_ACT", "ION:", " DIAG", "NOSTICS", " id=", "split-42"),
+                16000
+            )
+        )
+        assertEquals(
+            "ODIN_ACTION: DEVICE_TIME id=split-time",
+            findActionMarkerAcrossFragments(
+                listOf("[[ODIN_", "ACTION: DEVICE_", "TIME id=split-", "time]]"),
+                16000
+            )
+        )
+        assertEquals(
+            "ODIN_ACTION: CONFIRM_NOT_SENT id=recover-1 target=pending-9",
+            findActionMarkerAcrossFragments(
+                listOf("ODIN_ACTION: CONFIRM_NOT_SENT", " id=recover-1", " target=pending-9"),
+                16000
+            )
+        )
+    }
+
+    @Test
+    fun actionDetectionRejectsUnsupportedOrIncompleteMarkers() {
+        assertEquals(null, findActionMarkerAcrossFragments(listOf("ODIN_ACTION: DELETE_ALL id=unsafe"), 16000))
+        assertEquals(null, findActionMarkerAcrossFragments(listOf("ODIN_ACTION: DIAGNOSTICS"), 16000))
+        assertEquals(null, findActionMarkerAcrossFragments(listOf("ODIN_ACTION: DIAGNOSTICS id=partial"), 12))
+    }
+
+    @Test
     fun deliveryVerificationRejectsMissingOrEmptyPayload() {
         assertFalse(containsNormalizedResultAcrossFragments(
             listOf("ODIN_RESULT id=send-123", "tool=DEVICE_STATUS"),

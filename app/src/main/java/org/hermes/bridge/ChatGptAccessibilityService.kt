@@ -200,6 +200,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // result that must be verified.
         val relevantOutput = StringBuilder()
         val pendingResult = prefs.getString("pending_action_result", null).orEmpty()
+        // Keep a transient, bounded-order view of visible non-composer fragments.
+        // ChatGPT may expose one action marker across several accessibility nodes.
+        val actionFragments = ArrayList<String>()
         val seenRelevant = HashSet<String>()
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
@@ -231,6 +234,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 val text = node.text?.toString().orEmpty()
                 val description = node.contentDescription?.toString().orEmpty()
                 if (text.isNotBlank() || description.isNotBlank()) textNodes++
+                if (node.isVisibleToUser && !node.isEditable) {
+                    if (text.isNotBlank()) actionFragments.add(text)
+                    if (description.isNotBlank()) actionFragments.add(description)
+                }
                 inspectCandidate(text)
                 inspectCandidate(description)
                 if (node.isClickable) clickableNodes++
@@ -247,6 +254,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
             }
         }
         while (queue.isNotEmpty()) queue.removeFirst().recycle()
+
+        // Preserve the existing fast path for complete-node markers, and add a
+        // bounded fallback for markers split across adjacent accessibility fragments.
+        findActionMarkerAcrossFragments(actionFragments, MAX_CHARS)?.let { marker ->
+            if (seenRelevant.add(marker) && relevantOutput.length < MAX_CHARS) {
+                relevantOutput.append(marker).append('\n')
+            }
+        }
 
         val captured = relevantOutput.toString().take(MAX_CHARS)
         val timestamp = System.currentTimeMillis()
