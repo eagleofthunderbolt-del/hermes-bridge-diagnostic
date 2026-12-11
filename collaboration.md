@@ -67,3 +67,22 @@ Build the device-side tool layer as a small typed registry around the existing s
 ### Verification
 - CI must complete on the resulting commit. The earlier cancelled run is not counted as a pass.
 - No physical-device behavior is claimed.
+
+
+## 2026-12-11 — Fix CI-discovered parser regressions
+
+### Evidence
+- The stabilized workflow reached Gradle and executed the unit-test task.
+- Run #318 (`48818621473`) compiled the app and tests, then reported 23 tests with 2 failures:
+  - `ActionMarkerCaptureTest.capturesSplitTargetAndLegacyPrefix`: split target text was greedily absorbed into the request ID.
+  - `OdinToolRegistryTest.rejectsUnknownToolsAndMalformedIdentifiers`: parser accepted the valid prefix of an ID containing a dot.
+- This is a genuine test failure, not a runner cancellation.
+
+### Fix
+- Make fragment reconstruction test progressively larger bounded windows, so unrelated following accessibility nodes are not merged into a marker.
+- Make request/target extraction lazy and require the marker to end at a bounded window boundary, preserving split IDs while distinguishing the optional target field.
+- Reject malformed ID/target suffixes instead of accepting a valid prefix.
+- Keep the existing five-tool allowlist and execution safeguards unchanged.
+
+### Verification
+- Re-run the complete unit-test task and APK build after this fix. No pass or APK is claimed until the resulting workflow finishes.
