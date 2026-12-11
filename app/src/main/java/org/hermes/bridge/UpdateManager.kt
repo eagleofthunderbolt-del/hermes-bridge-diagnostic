@@ -300,16 +300,19 @@ object UpdateManager {
                 installedVersionCode = installedCode,
                 updateTargetVersionCode = targetCode
             )
-            if (!deleteStagedApkIfSafe(snapshot, context.packageName) {
-                    staged.delete()
-                }) return
-
-            prefs.edit()
-                .remove("updater_staged_version_code")
-                .remove("updater_staged_version_name")
-                .remove("updater_staged_sha256")
-                .remove("updater_staged_apk_path")
-                .apply()
+            cleanupStagedApkIfSafe(
+                snapshot,
+                context.packageName,
+                deleteFile = { staged.delete() },
+                clearMetadata = {
+                    prefs.edit()
+                        .remove("updater_staged_version_code")
+                        .remove("updater_staged_version_name")
+                        .remove("updater_staged_sha256")
+                        .remove("updater_staged_apk_path")
+                        .apply()
+                }
+            )
         }
     }
 
