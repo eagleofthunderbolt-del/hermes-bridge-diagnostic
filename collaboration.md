@@ -86,3 +86,8 @@ Build the device-side tool layer as a small typed registry around the existing s
 
 ### Verification
 - Re-run the complete unit-test task and APK build after this fix. No pass or APK is claimed until the resulting workflow finishes.
+
+
+### Follow-up correction
+- Source review caught a Kotlin raw-string interpolation escape introduced while writing the bounded parser. Corrected it before treating the next CI result as valid.
+- The latest CI run for the previous intermediate commit is superseded by this correction; only the run for the final commit is authoritative.
