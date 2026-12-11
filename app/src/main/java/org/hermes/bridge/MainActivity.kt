@@ -190,15 +190,19 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
+        fun addFullWidthButton(button: Button) {
+            val row = LinearLayout(this)
+            row.addView(button, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(0, 4, 0, 4) })
+            buttonGrid.addView(row)
+        }
         addButtonRow(monitoringButton, nightModeButton)
         addButtonRow(settings, notificationSettings)
         addButtonRow(heartbeatButton, updateButton)
         addButtonRow(refreshButton, copy)
-        addButtonRow(clear, Button(this).apply {
-            text = " "
-            isEnabled = false
-            visibility = View.INVISIBLE
-        })
+        addFullWidthButton(clear)
 
         val metaTitle = sectionTitle("Latest capture diagnostics")
         metadata = bodyText()
