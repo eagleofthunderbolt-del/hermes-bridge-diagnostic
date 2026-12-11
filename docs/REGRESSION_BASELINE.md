@@ -269,3 +269,147 @@ Verification:
   Confirm the displayed status and phase agree, and separately inspect staged
   APK diagnostics. This change does not establish staged-file integrity or
   silent installation capability.
+
+
+## Odin 0.6.26 candidate — guarded cleanup of obsolete staged APK
+
+Observed device evidence on 0.6.25:
+- Installed version is 0.6.25 / versionCode 60 and updater phase is
+  POST_UPDATE_VERIFIED.
+- Canonical staged APK is a valid 0.6.20 / versionCode 55 package with matching
+  stored and actual SHA-256. The old file remains because installation copies
+  the APK into PackageInstaller but the source updater never cleans it.
+
+Change:
+- After the installed target version is positively verified, inspect only the
+  canonical app-private `files/odin-update.apk`.
+- Delete it only when its recorded path is canonical, stored staged version is
+  not newer than the installed version, archive package matches this app,
+  archive version matches stored staged version, and stored/actual SHA-256
+  values are valid and equal.
+- If the canonical file is already missing, clear only its stale staged
+  metadata once the recorded path and installed target checks pass.
+- Preserve APK and metadata on any uncertain identity, version, checksum,
+  inspection, or deletion result.
+- Serialize staging and post-verification cleanup through one narrow lock.
+- Cleanup is not run from the PackageInstaller success callback; it runs only
+  from post-update recovery after installed-version verification.
+- No changes to installer confirmation, monitoring/service lifecycle,
+  action processing, pending recovery, sending, or heartbeat.
+
+Tests:
+- Add pure predicate tests for successful obsolete-file cleanup eligibility,
+  missing-file metadata cleanup, unverified target, noncanonical path,
+  package/version mismatch, checksum mismatch/invalid checksum, and a staged
+  version newer than the installed app.
+- CI must run the full Android unit-test task and APK build.
+
+Evidence status:
+- Source change is a candidate until CI completes and the independent reviewer
+  inspects the exact diff.
+- Physical-device verification is required after installing 0.6.26.
+
+
+## 0.6.26 candidate CI and test follow-up
+
+- The Android workflow now includes `pull_request` targeting `main` so future PRs can run the unit-test and APK-build gates.
+- Release publication is explicitly limited to pushes on `main`; a pull-request run must not publish or overwrite a release.
+- The current PR still needs a manual `workflow_dispatch` against its feature branch because GitHub evaluates pull-request workflow triggers from the base branch until this workflow change is merged.
+- Cleanup deletion is now behind a pure `deleteStagedApkIfSafe` gate. Added tests proving a failed delete returns false (so caller retains metadata) and ineligible files never reach the deletion callback.
+- Test suite now includes 9 focused tests. This is source/test coverage only until CI executes it.
+
+
+## Odin 0.6.26 — guarded staged-APK cleanup verification update
+
+Implementation head: `da10f7aa63a29dd2e52ed3232b40fdf80dca75de` on `fix/verified-staged-apk-cleanup-0626`.
+
+Additional testability improvement:
+- The cleanup operation now owns both the delete callback and the metadata-clear callback.
+- Metadata clearing occurs only after all eligibility checks pass and, when the APK exists, deletion returns true.
+- If the canonical APK is already missing, only stale metadata is cleared after the installed-target/path/version guards pass.
+- Tests verify failed deletion leaves metadata untouched, ineligible cleanup invokes neither callback, successful deletion precedes metadata clearing, and a missing APK skips deletion but clears stale metadata.
+
+CI evidence for this exact source head:
+- GitHub Actions workflow `Odin Android APK`, run #276 / ID `48776240303`, event `workflow_dispatch`, terminal status `completed`, conclusion `success`.
+- `:app:testDebugUnitTest`: PASS.
+- `:app:assembleDebug`: PASS.
+- Release-manifest preparation: PASS.
+- CI artifact upload: PASS; release publication skipped as intended on the feature branch.
+- Eleven focused test methods are present in `StagedApkCleanupTest`.
+
+Artifact evidence:
+- Artifact ID `16519386253`, ZIP size 888,626 bytes; local ZIP SHA-256 matches GitHub artifact digest `ec723576e9db656f95063274be83098414ba035ab5b37d7f21084bbd5a2f9634`.
+- ZIP contains `odin-0.6.26.apk`, 896,211 bytes; APK SHA-256 `54e0c4fc8122f7f5bfe7621fb59020eb99fe4df1763f91e0210fbf59ca9ce1b7`.
+- Parsed manifest confirms package `org.hermes.bridge.v2`, versionName `0.6.26`, versionCode `61`, and debuggable=true.
+- Extracted APK v2 signer certificate SHA-256 fingerprint matches the CI stable keystore fingerprint recorded by the workflow.
+
+Status:
+- Automated unit tests and build are verified for the exact source head.
+- APK artifact integrity, manifest identity, and signing-certificate identity are verified.
+- No release was published and no merge occurred.
+- Physical-device upgrade and actual staged-file cleanup behavior remain unverified. The candidate must remain unreleased until the tablet test is completed.
+
+## Odin 0.6.27 candidate — reconcile late PackageInstaller failure status
+
+Observed device evidence on installed 0.6.26 / versionCode 61:
+- DIAGNOSTICS request `odin-post-0626-send-check-002` reported monitoring RUNNING, service enabled, and no pending action.
+- The canonical staged APK still existed and was a valid 0.6.20 / code 55 APK. Stored and actual SHA-256 matched.
+- Updater phase was `INSTALL_DECLINED_OR_FAILED` even though 0.6.26 was installed. Therefore the existing cleanup path did not run.
+- Action history showed the first 0.6.26 DIAGNOSTICS result eventually reached `ACTION_SEND_VERIFIED` with composer empty and exact result visible. A retry was blocked by `DRAFT_MODIFIED_BY_USER`; the saved result was preserved. Do not weaken draft protection to reduce this delay.
+- The second diagnostics snapshot ended at its own `ACTION_DETECTED` event; its own send events are outside that snapshot.
+
+Source finding:
+- `recoverAfterUpdate()` previously entered installed-version verification only for confirmation-pending/success phases. A persisted `INSTALL_DECLINED_OR_FAILED` phase returned before cleanup.
+- The receiver records this failure phase for any non-success PackageInstaller callback. A callback arriving after package replacement is a plausible explanation, but actual callback timing/status is not proven by the device report.
+
+Candidate change:
+- Reconcile `INSTALL_DECLINED_OR_FAILED` only when PackageManager confirms installed versionCode >= the persisted target versionCode.
+- Retry recovery immediately after recording a non-success receiver status, so a late callback can be reconciled. If the installed target is not reached or PackageManager inspection fails, retain the failure state.
+- Preserve all existing staged-file guards: canonical path, matching app package, archive version, SHA-256, installed/target versions, successful deletion before metadata clearing.
+- Add focused predicate tests for a matching installed target, target not reached, unrelated phase, and invalid target.
+- No send/composer, heartbeat, or monitoring logic changes.
+
+Verification status:
+- Source commits: `05e55dc64583fb9b9923d1bd609e2680d2a4f5bc`, `c92f515796c6403312a111bc451bedba60d836bf`, `9641be3f3a6abe7fbf038a9b34822852122a09b8`.
+- PR workflow run #279 / ID `48777930341` was IN_PROGRESS at last check; automated tests/build remain unverified.
+- Candidate version bump, artifact verification, and physical-device verification are pending. Do not request installation until CI succeeds and the exact APK is verified.
+
+### 0.6.27 candidate update
+
+- Source/test head `9641be3f3a6abe7fbf038a9b34822852122a09b8` passed GitHub Actions PR run #279 / ID `48777930341`.
+- `:app:testDebugUnitTest`, APK build, release-manifest preparation, and artifact upload succeeded; publication was skipped as expected for the feature branch.
+- The successful run tested source before the version-only bump. It does not yet verify the final 0.6.27 APK identity.
+- Candidate identity is now 0.6.27 / versionCode 62. A separate CI run for the bumped commit and its APK artifact must pass before requesting device installation.
+- No release or merge has occurred; physical-device reconciliation/cleanup remains unverified.
+
+
+
+## Odin 0.6.31 candidate — activate context continuation handoff
+
+Observed physical-device outcome on 0.6.30:
+- User confirmed Odin selected the exact "Continue in a new chat" control and ChatGPT opened a new chat, but Odin did not initiate the continuation conversation.
+- No device diagnostics for this occurrence were supplied, so the observed user outcome is recorded without inventing event IDs or lower-level logs.
+
+Source diagnosis:
+- The 0.6.30 source contained a `resumePendingContextHandoff` implementation but did not invoke it from the accessibility update lifecycle.
+- The context-control click path did not persist `context_handoff_pending`, the operational snapshot, accepted-click state, or click time. Consequently, the resume routine had no durable handoff state to consume.
+- The no-control branch reset `context_continue_clicked` immediately after navigation, which could erase the one-shot transition state.
+
+Candidate change:
+- Persist a privacy-minimized Odin operational snapshot and a handoff barrier before the exact-label click.
+- Persist accepted-click state and timestamp only after Accessibility reports the click accepted.
+- Invoke the existing durable handoff routine on subsequent ChatGPT accessibility updates.
+- Preserve the handoff barrier while the old control disappears and the new chat settles.
+- Gate insertion on an accepted click, a 1.2-second settling interval, the Continue control being absent, the old action marker being absent, and the assistant not generating.
+- Restore the continuation only into an empty composer (or accept the exact already-present continuation); preserve any unrelated user draft.
+- Reuse the existing staged send pipeline, which checks exact composer content and a positively identified Send control, and verifies delivery before clearing pending state.
+- The snapshot contains Odin operational state only. Ordinary ChatGPT transcript text is not copied. Therefore this does not promise a verbatim transfer of the previous conversation or the user's last natural-language prompt.
+
+Tests added:
+- `requiresAcceptedNavigationAndSettledNewChatBeforeInsert`
+- `blocksHandoffWhileOldContextOrGenerationRemains`
+- Existing exact-label, one-shot-click, send-selector, and staged-updater tests remain required.
+
+Verification status:
+- Source diagnosis is based on the checked-in 0.6.30 candidate code and the user's reported device outcome.
+- CI and APK verification are pending. No physical-device test of this candidate has occurred.
