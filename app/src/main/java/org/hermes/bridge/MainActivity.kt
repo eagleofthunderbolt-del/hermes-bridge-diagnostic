@@ -3,6 +3,7 @@ package org.hermes.bridge
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.view.ContextThemeWrapper
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Bundle
@@ -39,7 +40,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "Odin 0.6.15"
+            text = "Odin 0.6.16"
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -105,7 +106,10 @@ class MainActivity : Activity() {
         val clear = Button(this).apply {
             text = "Clear logs…"
             setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
+                AlertDialog.Builder(ContextThemeWrapper(this@MainActivity,
+                    if (getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+                        .getBoolean("ui_dark_mode", false)) android.R.style.Theme_Material_Dialog_Alert
+                    else android.R.style.Theme_Material_Light_Dialog_Alert))
                     .setTitle("Clear diagnostic history?")
                     .setMessage("This clears diagnostic logs and counters only. Pending actions, processed-action protection, monitoring state, and operational settings are preserved. Copy logs first if you need a record.")
                     .setNegativeButton("Cancel", null)
@@ -191,6 +195,11 @@ class MainActivity : Activity() {
         nightModeButton.text = if (dark) "Use light mode" else "Use night mode"
         heartbeatButton.text = if (getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
             .getBoolean("heartbeat_enabled", false)) "Disable heartbeat" else "Enable heartbeat"
+        val systemBarColor = if (dark) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.rgb(250, 250, 250)
+        window.statusBarColor = systemBarColor
+        window.navigationBarColor = systemBarColor
+        window.decorView.systemUiVisibility = if (dark) 0 else
+            (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
         val background = if (dark) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.rgb(250, 250, 250)
         val foreground = if (dark) android.graphics.Color.rgb(240, 240, 240) else android.graphics.Color.rgb(28, 28, 28)
         val buttonBackground = if (dark) android.graphics.Color.rgb(48, 48, 48) else android.graphics.Color.rgb(225, 225, 225)
@@ -239,6 +248,7 @@ class MainActivity : Activity() {
             " | Monitoring: " + (if (paused) "PAUSED" else "RUNNING") +
             if (!enabled) "\nEnable the service in Android settings to receive events." else ""
         monitoringButton.text = if (paused) "Resume monitoring" else "Pause monitoring"
+        heartbeatButton.text = if (prefs.getBoolean("heartbeat_enabled", false)) "Disable heartbeat" else "Enable heartbeat"
         // Keep the tablet awake while the user leaves Odin's monitoring screen open.
         // Android automatically releases this flag when the activity is no longer visible.
         if (enabled && !paused) {
@@ -301,7 +311,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("Odin 0.6.15")
+            appendLine("Odin 0.6.16")
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)
