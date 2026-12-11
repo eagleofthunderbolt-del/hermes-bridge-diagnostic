@@ -67,7 +67,8 @@ internal object SendCandidateSelector {
                     candidate.composerMaxDimensionPx > 0 &&
                     candidate.distanceToComposerPx >= 0L &&
                     candidate.distanceToComposerPx <= candidate.composerMaxDimensionPx / 2L &&
-                    candidate.ancestorDepth >= 0
+                    candidate.ancestorDepth >= 0 &&
+                    candidate.sourceMatch in VALID_SOURCE_MATCHES
             }
             .sortedWith(
                 compareBy<SendCandidateSelectionMetrics> { it.distanceToComposerPx }
@@ -77,6 +78,8 @@ internal object SendCandidateSelector {
                     .thenBy { it.candidateIndex }
             )
             .firstOrNull()
+
+    private val VALID_SOURCE_MATCHES = setOf("CONTENT_DESCRIPTION", "RESOURCE_ID", "TEXT")
 
     private fun sourceMatchRank(sourceMatch: String): Int = when (sourceMatch) {
         "CONTENT_DESCRIPTION" -> 0
