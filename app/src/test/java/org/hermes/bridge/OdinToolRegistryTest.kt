@@ -17,7 +17,7 @@ class OdinToolRegistryTest {
     @Test
     fun parsesAllSupportedActionForms() {
         OdinTool.values().forEach { tool ->
-            val parsed = OdinToolRegistry.parse("ODIN_ACTION: \${tool.name} id=request-42 target=pending_7")
+            val parsed = OdinToolRegistry.parse("ODIN_ACTION: ${tool.name} id=request-42 target=pending_7")
             assertEquals(tool, parsed?.tool)
             assertEquals("request-42", parsed?.requestId)
             assertEquals("pending_7", parsed?.targetId)
