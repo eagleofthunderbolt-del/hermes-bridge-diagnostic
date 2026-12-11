@@ -14,28 +14,34 @@ internal fun findActionMarkerAcrossFragments(
     val parts = fragments.toList()
     val markerPattern = Regex(
         """(?:\[\s*\[\s*)?(?:O\s*D\s*I\s*N\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:|H\s*E\s*R\s*M\s*E\s*S\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:)\s*""" +
-            """(${OdinToolRegistry.spacedToolPattern()})\s*""" +
-            """I\s*D\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63})(?=\s|\]\]|$)""" +
-            """(?:\s+T\s*A\s*R\s*G\s*E\s*T\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}))?""",
+            """(\${OdinToolRegistry.spacedToolPattern()})\s*""" +
+            """I\s*D\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}?)""" +
+            """(?:\s+T\s*A\s*R\s*G\s*E*T\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}?))?""" +
+            """\s*(?:\]\])?$""",
         RegexOption.IGNORE_CASE
     )
+
+    // Try the shortest bounded window first. This preserves a marker that is
+    // followed by unrelated accessibility nodes without joining that text to its ID.
     for (start in parts.indices) {
-        val window = buildString {
-            val end = minOf(parts.size, start + 8)
-            for (index in start until end) {
-                if (isNotEmpty()) append(' ')
-                append(parts[index])
-                if (length >= maxChars) break
+        val endLimit = minOf(parts.size, start + 8)
+        for (end in start until endLimit) {
+            val window = buildString {
+                for (index in start..end) {
+                    if (isNotEmpty()) append(' ')
+                    append(parts[index])
+                    if (length >= maxChars) break
+                }
+            }.take(maxChars)
+            val match = markerPattern.find(window) ?: continue
+            val tool = match.groupValues[1].filterNot { it.isWhitespace() }.uppercase(Locale.ROOT)
+            val id = match.groupValues[2].filterNot { it.isWhitespace() }
+            val target = match.groupValues.getOrNull(3).orEmpty().filterNot { it.isWhitespace() }
+            if (tool.isBlank() || id.isBlank()) continue
+            return buildString {
+                append("ODIN_ACTION: ").append(tool).append(" id=").append(id)
+                if (target.isNotBlank()) append(" target=").append(target)
             }
-        }.take(maxChars)
-        val match = markerPattern.find(window) ?: continue
-        val tool = match.groupValues[1].filterNot { it.isWhitespace() }.uppercase(Locale.ROOT)
-        val id = match.groupValues[2].filterNot { it.isWhitespace() }
-        val target = match.groupValues.getOrNull(3).orEmpty().filterNot { it.isWhitespace() }
-        if (tool.isBlank() || id.isBlank()) continue
-        return buildString {
-            append("ODIN_ACTION: ").append(tool).append(" id=").append(id)
-            if (target.isNotBlank()) append(" target=").append(target)
         }
     }
     return null
