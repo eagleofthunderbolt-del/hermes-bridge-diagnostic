@@ -2438,3 +2438,11 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Tests added for exact Send-control recognition, the 60-second threshold, and the empty-composer/visible-ChatGPT/no-pending-action gates. Registry tests updated for the new allowlisted action.
 - Known limitation: the current trigger depends on observing the ChatGPT Send control click and a subsequent empty composer. Keyboard-submit paths may not be detected. If ChatGPT completes an unusually fast response without exposing its Stop-generation control to Accessibility, the timeout could misclassify that response as inactivity. Physical-device validation must specifically test both a normal response and a deliberately delayed/no-response case before enabling confidence in the automatic trigger.
 - Version bumped last to Odin 0.6.36 / versionCode 71. Source, tests, and CI remain pending; no device action or release has occurred.
+
+
+### 2026-12-11 — ODIN_SHOUT patch tree reconciliation
+
+- Review of commit 52abe44fa53c27edd9534dcbe07de3d99f8a8990 against its actual parent found that the Git tree had been based on an outdated tree SHA. This unintentionally reverted the canonical updater repository configuration and release URL, and removed OdinReleaseConfig.kt plus its tests. The ODIN_SHOUT source changes themselves were present, but that commit is not a valid complete candidate and must not be used for installation.
+- Corrective commit restores the updater source, canonical OdinReleaseConfig.kt, its regression tests, and the canonical release workflow URL from the immediately preceding branch parent, while preserving the ODIN_SHOUT changes and version 0.6.36 / code 71. It also ensures the fresh-composer exception path recycles the accessibility node.
+- CI run #381 / ID 48832376807 was triggered for the flawed intermediate commit; its result must be recorded separately and is not validation of the corrected tree. Corrected commit CI is required before any APK is offered.
+- No release was published and no device was modified.

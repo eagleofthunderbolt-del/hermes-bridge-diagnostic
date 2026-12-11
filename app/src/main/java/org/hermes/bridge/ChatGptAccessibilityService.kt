@@ -589,8 +589,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return false
         }
         val freshComposer = findNode(freshRoot) { it.isEditable } ?: return false
-        val freshDraft = try { freshComposer.text?.toString().orEmpty() }
-            catch (_: Exception) { return false }
+        val freshDraft = try {
+            freshComposer.text?.toString().orEmpty()
+        } catch (_: Exception) {
+            freshComposer.recycle()
+            return false
+        }
         if (freshDraft.isNotBlank()) {
             freshComposer.recycle()
             recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_BLOCKED",
