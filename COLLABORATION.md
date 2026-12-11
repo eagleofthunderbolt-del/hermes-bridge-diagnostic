@@ -2412,3 +2412,17 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Log-only commit `65b8ac01be093cd3fc2bd8bd3a6f8d0b82ff8155` triggered workflow run #378 / ID `48830685168` on the same Odin 0.6.35 source tree. Run completed SUCCESS: unit tests PASS, APK build PASS, manifest preparation PASS, artifact upload PASS, release publication SKIPPED.
 - Log-sync artifact ID `16547148715`, 917,904 bytes, SHA-256 `31aaec1544023de4b8343440cd4c45f112d275017850f55319bf5fec89170980`. This is a separate artifact from code commit run #377; run #377 remains the authoritative artifact for source commit `fdd27b9...`.
 - No source or version changes in this log-only commit. The user-facing candidate remains 0.6.35 / versionCode 70, built and unit-tested on source commit `fdd27b9f595225c10af47e581f43f3c02947f54e`; runtime updater verification still requires a compatible published release and a physical-device check.
+
+
+## Glossary
+
+- **Composer:** The text-entry area in a chatbot where the user types a prompt/message before sending it. The composer is distinct from the conversation transcript and from the Send button.
+- **ODIN Shout:** Proposed allowlisted ODIN action. When a defined, verified chatbot-inactivity condition is met, it places a short wake-up/nudge message into the chatbot composer. Initial safety boundary: only insert when the composer is empty; never replace or append to an unrelated user draft; do not press Send or submit automatically. Inactivity threshold and exact trigger criteria must be agreed and tested before implementation.
+
+### 2026-12-11 — ODIN Shout feature request and glossary
+
+- User requested a new action named ODIN_SHOUT: when ODIN detects that the chatbot is inactive, it should shout into the composer.
+- User-defined glossary term: Composer means the chatbot's prompt/message text-entry area where the user types.
+- Current source inspection: the action registry is a strict allowlist (OdinToolRegistry.kt); adding a new action requires a registry entry, deterministic parser/validation, explicit execution path, durable action lifecycle, and focused tests. Accessibility service already observes ChatGPT accessibility events and tracks action/draft state, but no verified assistant-generation/inactivity classifier has been established in this task.
+- Safety design proposed, not yet implemented: ODIN_SHOUT should insert a short nudge only into an empty composer, preserve any occupied composer/draft, and stop before sending. It must not infer inactivity merely from a quiet interval if the app is backgrounded, disconnected, still generating, or inaccessible.
+- Implementation is blocked on defining the inactivity condition/timeout. No source changes, version bump, build, release, or device action performed for ODIN_SHOUT in this entry.
