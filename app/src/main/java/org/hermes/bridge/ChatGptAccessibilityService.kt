@@ -631,7 +631,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 pendingId != null && prefs.getString("pending_action_result", null) != null
             ).append(" (chars=").append(
                 if (pendingId != null) prefs.getString("pending_action_result", null)?.length ?: 0 else 0
-            ).append(")\\n")
+            ).append(")").append('\n')
             append("Last send attempt age ms: ").append(
                 if (pendingId != null && prefs.getLong("pending_action_last_attempt", 0L) > 0L)
                     System.currentTimeMillis() - prefs.getLong("pending_action_last_attempt", 0L) else -1L
