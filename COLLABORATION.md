@@ -2446,3 +2446,10 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Corrective commit restores the updater source, canonical OdinReleaseConfig.kt, its regression tests, and the canonical release workflow URL from the immediately preceding branch parent, while preserving the ODIN_SHOUT changes and version 0.6.36 / code 71. It also ensures the fresh-composer exception path recycles the accessibility node.
 - CI run #381 / ID 48832376807 was triggered for the flawed intermediate commit; its result must be recorded separately and is not validation of the corrected tree. Corrected commit CI is required before any APK is offered.
 - No release was published and no device was modified.
+
+
+### 2026-12-11 — ODIN_SHOUT final source review refinement
+
+- Reviewed the corrected 0.6.36 tree and wired the tested `OdinShoutPolicy.mayInsert` gate into the automatic insertion path, so the 60-second threshold, generation-seen state, empty composer, visible ChatGPT root, pending-action, and context-handoff requirements are enforced by the same policy tested in unit tests.
+- Send-control matching now checks text and content-description labels independently instead of concatenating them, avoiding false rejection when Android exposes both labels on one accessibility node.
+- No change to the nudge wording, no-send behavior, draft safeguards, privacy handling, or version identity. A fresh exact-head CI run is required; the prior run #382 validates the pre-refinement commit only.

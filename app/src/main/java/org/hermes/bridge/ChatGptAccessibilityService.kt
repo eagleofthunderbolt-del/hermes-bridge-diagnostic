@@ -399,10 +399,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
         var isSendControl = false
         repeat(4) {
             val node = current ?: return@repeat
-            val label = (node.text?.toString().orEmpty() + " " +
-                node.contentDescription?.toString().orEmpty()).trim()
+            val textLabel = node.text?.toString()
+            val descriptionLabel = node.contentDescription?.toString()
             if (node.packageName?.toString() == CHATGPT_PACKAGE &&
-                OdinShoutPolicy.isSendControl(label, node.viewIdResourceName)
+                (OdinShoutPolicy.isSendControl(textLabel, node.viewIdResourceName) ||
+                    OdinShoutPolicy.isSendControl(descriptionLabel, node.viewIdResourceName))
             ) {
                 isSendControl = true
             }
@@ -581,6 +582,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
             rememberProcessedAction(requestId)
             return true
         }
+        if (reason == "inactive_after_timeout" && !OdinShoutPolicy.mayInsert(
+                elapsedMs = System.currentTimeMillis() -
+                    prefs.getLong("odin_shout_pending_since", 0L),
+                generationSeen = prefs.getBoolean("odin_shout_generation_seen", false),
+                composerEmpty = true,
+                chatGptVisible = true,
+                hasPendingAction = !prefs.getString("pending_action_id", null).isNullOrBlank(),
+                contextHandoffPending = prefs.getBoolean("context_handoff_pending", false)
+            )
+        ) return false
 
         // Reacquire the tree and re-check immediately before ACTION_SET_TEXT.
         val freshRoot = findChatGptRoot() ?: return false
