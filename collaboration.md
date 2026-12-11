@@ -24,3 +24,22 @@ Treat this repository as ODIN's Android device-side tool adapter. Do not insert 
 
 ### Next implementation step
 Build the device-side tool layer as a small typed registry around the existing supported actions, without changing their execution or delivery semantics. First extract action metadata/argument validation into independently testable code; then route existing dispatch through it in a separate, minimal change. Add focused tests for supported names, malformed IDs/targets, and unknown-tool rejection. Keep generic orchestration/context tools in the actual ODIN runtime repository when that repository is available.
+
+
+## 2026-12-11 — Typed device tool registry
+
+### Changes
+- Added `OdinToolRegistry` and typed `OdinToolCall` models for the five existing Android bridge actions.
+- Centralized action-name allowlisting and bounded request/target ID parsing.
+- Routed the existing action dispatcher through the registry without changing per-action execution or recovery behavior.
+- Reused the registry allowlist when reconstructing action markers split across accessibility fragments.
+- Added focused tests for supported actions, legacy marker forms, malformed identifiers, unknown tools, and action categories.
+
+### Safety and scope
+- Categories are descriptive metadata, not permission grants. Existing lifecycle, pending-action, user-draft, update, and recovery gates remain in their current execution paths.
+- No generic model loop, arbitrary command execution, or additional device capability was introduced.
+- Logs are kept only in this `collaboration.md` file.
+
+### Verification
+- CI is configured to run `:app:testDebugUnitTest` and `:app:assembleDebug` on push to `main`.
+- CI result and physical-device behavior are not yet verified.
