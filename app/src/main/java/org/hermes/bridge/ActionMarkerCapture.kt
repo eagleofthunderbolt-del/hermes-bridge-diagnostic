@@ -21,8 +21,8 @@ internal fun findActionMarkerAcrossFragments(
         RegexOption.IGNORE_CASE
     )
 
-    // Try the shortest bounded window first. This preserves a marker that is
-    // followed by unrelated accessibility nodes without joining that text to its ID.
+    // Prefer the largest bounded window so split IDs and target fields are complete.
+    // The marker grammar's explicit target/closing boundaries prevent field merging.
     for (start in parts.indices) {
         val endLimit = minOf(parts.size, start + 8)
         for (end in endLimit - 1 downTo start) {
