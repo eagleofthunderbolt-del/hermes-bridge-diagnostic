@@ -39,3 +39,12 @@ internal fun shouldCleanupStagedApk(
     if (!hashPattern.matches(storedHash) || !hashPattern.matches(actualHash)) return false
     return storedHash.equals(actualHash, ignoreCase = true)
 }
+
+internal fun deleteStagedApkIfSafe(
+    snapshot: StagedApkCleanupSnapshot,
+    expectedPackageName: String,
+    deleteFile: () -> Boolean
+): Boolean {
+    if (!shouldCleanupStagedApk(snapshot, expectedPackageName)) return false
+    return !snapshot.fileExists || deleteFile()
+}
