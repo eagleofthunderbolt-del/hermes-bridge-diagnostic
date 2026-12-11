@@ -1,0 +1,52 @@
+# ODIN Collaboration Log
+
+This file is the sole location for future ODIN collaboration and work logs.
+
+## Operating rule
+
+- From 2026-12-11 onward, record all ODIN task activity, decisions, source changes, tests, builds, releases, artifacts, device observations, failures, and next steps only in this file.
+- Do not append ODIN work logs to `Odin/PROJECT_MEMORY.md`, Mempipe notes, or any other parallel log.
+- Before an ODIN task, read this file first, then inspect the current repository state.
+- After every attempt, including failed or incomplete attempts, append the actual work and evidence here.
+- Preserve prior entries. Never rewrite history to make a failed or unverified attempt look successful.
+- Record facts separately from hypotheses and unknowns.
+- For each meaningful change/test, include date, version, commit, workflow/run, artifact identity, named tests, device evidence, expected/actual outcome, first failed lifecycle stage if known, and next justified step.
+- Distinguish evidence:
+  - PHYSICAL-DEVICE VERIFIED
+  - AUTOMATED-TEST VERIFIED
+  - BUILD VERIFIED
+  - UNVERIFIED
+  - BROKEN
+- Build success does not establish Android device behavior.
+- Do not claim a fix is complete without the relevant evidence.
+- Keep security, privacy, user-draft preservation, deterministic authorization, and safe-send invariants intact.
+
+## Project identity and working rules
+
+- Android bridge repository: `eagleofthunderbolt-del/oden-bridge-diagnostic`.
+- Package: `org.hermes.bridge.v2`; namespace: `org.hermes.bridge`.
+- Device target: Samsung Galaxy Tab A7, SM-T505N, Android 12 / API 31.
+- Current known candidate at the time this file was created: Odin 0.6.32 / versionCode 67, commit `db0c9a46c06db1113d27fa61d6dcce1574bc390b`.
+- Existing PR #2 is OPEN, DRAFT, UNMERGED.
+- User has a tablet, not a computer. Repository/build work is handled by the assistant; physical-device actions and evidence come from the user/device.
+- Only deterministic allowlisted actions execute. AI output is untrusted.
+- Never overwrite or clear an unrelated user draft. Stage results durably before composer mutation.
+- Never blindly resend an action in SEND_ATTEMPTED or UNCERTAIN state.
+- Confirm delivery only when the composer is empty and the exact result is visible outside the composer.
+- Use positively identified Send/Submit controls; never guess coordinates.
+- Heartbeat remains disabled unless explicitly enabled.
+- Do not claim autonomous wake-up or background continuation beyond actual Android capabilities.
+- Use Ponytail Full principles for code: inspect affected code/tests/config, make the smallest complete change, reuse native platform features, preserve safeguards, add focused tests, and review complexity.
+- For each build, fetch latest source/SHAs, bump version last, monitor the exact CI run to terminal state, inspect failures, and verify artifact metadata and APK hash before offering an APK. CI build success is not physical-device verification.
+
+## Log
+
+### 2026-12-11 — User changes the sole logging destination
+
+- User instruction: “From now on put the log only In collaboration md”.
+- Effective rule: this file becomes the sole future ODIN collaboration/work log.
+- The existing external project memory was read before applying this workflow change (resource_version 5665), but it was not modified for this instruction.
+- Repository inspection at commit `db0c9a46c06db1113d27fa61d6dcce1574bc390b` found no existing root `COLLABORATION.md`; this file is being created as the single repository collaboration log.
+- Current known state carried forward for continuity: Odin 0.6.32 / versionCode 67; GitHub Actions run #297 / ID `48814702199` SUCCESS; unit tests, APK build, signed manifest preparation, and artifact upload passed; public release was skipped for the PR event; artifact ID `16537769381`; APK SHA-256 `0d030a737a480cec1db01691b85aabd59e865cdc15e12462f5ad825cacbe4f9a`.
+- Notification listener physical-device permission grant and alert delivery remain UNVERIFIED. The listener only classifies explicit error phrases in ChatGPT notifications and cannot detect silent hangs or failures that produce no notification.
+- Result: SINGLE-LOGGING-DESTINATION RULE RECORDED. Future ODIN logs belong only in this file.
