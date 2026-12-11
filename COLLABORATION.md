@@ -2693,3 +2693,16 @@ Note: the prior archive section could not reliably isolate dated entries because
 - No new physical-device diagnostics were supplied in this resume turn. Therefore installation of 0.6.40, quarantine behavior on the tablet, preservation of the archived result, and subsequent continuation delivery remain PHYSICAL-DEVICE UNVERIFIED.
 - No source code, device state, pending result, release, or PR state was changed in this review. No further source edit is justified before observing the 0.6.40 behavior on-device; the next evidence needed is a fresh diagnostics report after the exact “Continue in a new chat” control is encountered.
 - PR #2 remains open/draft/unmerged as last recorded. This review does not alter that state.
+
+
+### 2026-12-11 — Resume verification of Odin 0.6.40 quarantine candidate
+
+- Re-read Mempipe `Odin/MODE_OVERRIDE.md` (resource_version 5550): SUPERVISED.
+- Re-fetched the latest root `COLLABORATION.md` and inspected the live branch. Current branch head is `dde973c2f5df206adbf186716d44cfddab6102b0`; current collaboration-file blob before this entry is `5995db9d867befda0edbca47cd255b4e0463fad6`.
+- The latest collaboration history already records the 0.6.40 implementation commit `4d0e386829c74a573570d59237ae4cbe4bbe2a84`. Source diff confirms the narrow quarantine behavior: only a submitted `SEND_ATTEMPTED + UNCERTAIN` action with positive submit time and an empty archive slot qualifies; exact result and audit metadata are persisted in the archive; active pending slot is then released; verification/send callbacks are cancelled; archived action remains UNCERTAIN and is never resent. A full archive slot fails closed.
+- Re-inspected `PendingActionRecoveryPolicy.kt` and the relevant `ChatGptAccessibilityService.kt` implementation at the current branch head. The policy predicate and call site match the logged design. No new source change was necessary during this resume.
+- Exact implementation commit CI rechecked live: workflow run #406 / ID `48844015349`, terminal SUCCESS. Unit-test step, APK build, release-manifest preparation, and artifact upload all succeeded; publication was skipped for the feature branch.
+- Artifact rechecked: ID `16554094409`, name `odin-android-apk`, size 928,634 bytes, SHA-256 `5b1f06eb2b2b0c1e7f425614f76c1be45679bd8d6893e1db3fd484fc64095d51`; artifact is not expired at this check.
+- PR #2 remains OPEN, DRAFT, UNMERGED, and reported mergeable=false. No merge or public release was performed.
+- No physical-device behavior is established by this resume. The tablet has not yet supplied diagnostics from Odin 0.6.40, so quarantine and continuation handoff remain PHYSICAL-DEVICE UNVERIFIED. The existing uncertain result must not be manually resent.
+- Next step: install the verified 0.6.40 APK and provide fresh diagnostics after a genuine context-limit handoff occurs. Confirm the archived action ID/tool and saved-result character count remain present with delivery UNCERTAIN and retry disabled, then inspect the new continuation's normal send-verification lifecycle.
