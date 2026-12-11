@@ -2536,3 +2536,13 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Extracted APK `/mnt/data/odin-0.6.37.apk`, 932,323 bytes; SHA-256 `6347addba40ca45018b2552b727c48a43359fdf59c392de0a88a002ee2554d3f`. APK is from the exact run #390 artifact.
 - Evidence classification: BUILD VERIFIED and AUTOMATED-TEST VERIFIED for the 0.6.37 / code 72 candidate. No public release was published, no merge occurred, and PR #2 remains OPEN / DRAFT / UNMERGED (GitHub reports mergeable=false).
 - No physical-device installation or recovery test has occurred. The tablet's saved 3,847-character `CONTEXT_RESUME` result has not been changed by this repository work. After the user installs 0.6.37, recovery may restore it only when the composer is empty or already contains that exact result; an unrelated draft is rechecked and preserved. The existing positively-labelled Send and delivery-verification pipeline remains in control. Device behavior remains UNVERIFIED until a fresh diagnostics report confirms the outcome.
+
+
+### 2026-12-11 — Resume review: ODIN 0.6.37 candidate ready for physical verification
+
+- Re-read current mode override (Mempipe resource_version 5550: SUPERVISED), canonical project memory (resource_version 5665), and current root `COLLABORATION.md` before resuming.
+- Current PR #2 head is `fd6a10f5e3b08475c17a18bc6d577d52582141e1`. Comparison against `1fa542877b7923ec9204929d265ab0c5c031cb01` confirms the only intervening commit changes `COLLABORATION.md`; no source or version changes. Exact source validated by CI remains `1fa542877b7923ec9204929d265ab0c5c031cb01`, Odin 0.6.37 / versionCode 72.
+- Rechecked the recovery implementation and five focused policy tests at current PR head. Recovery is restricted to the blocked draft state with no submit timestamp; scheduler rejects blocked and uncertain states; insertion re-reads the composer and preserves an unrelated draft. This is source/test evidence, not proof of tablet behavior.
+- Recomputed the APK SHA-256 from the downloaded run #390 artifact ZIP and compared both extracted copies: `6347addba40ca45018b2552b727c48a43359fdf59c392de0a88a002ee2554d3f`, 932,323 bytes. Both copies are byte-identical to the APK inside artifact `16550408415`.
+- PR #2 remains OPEN, DRAFT, UNMERGED; GitHub reports `mergeable=false`. No public release was published.
+- Next evidence required is a physical-device test after the user installs this candidate: confirm the stale `CONTEXT_RESUME` pending state is recovered without touching any unrelated composer draft, then inspect whether the saved result is sent and verified. Do not claim recovery succeeded until a fresh tablet diagnostics report proves it.
