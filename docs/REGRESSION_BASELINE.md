@@ -348,3 +348,29 @@ Status:
 - APK artifact integrity, manifest identity, and signing-certificate identity are verified.
 - No release was published and no merge occurred.
 - Physical-device upgrade and actual staged-file cleanup behavior remain unverified. The candidate must remain unreleased until the tablet test is completed.
+
+## Odin 0.6.27 candidate — reconcile late PackageInstaller failure status
+
+Observed device evidence on installed 0.6.26 / versionCode 61:
+- DIAGNOSTICS request `odin-post-0626-send-check-002` reported monitoring RUNNING, service enabled, and no pending action.
+- The canonical staged APK still existed and was a valid 0.6.20 / code 55 APK. Stored and actual SHA-256 matched.
+- Updater phase was `INSTALL_DECLINED_OR_FAILED` even though 0.6.26 was installed. Therefore the existing cleanup path did not run.
+- Action history showed the first 0.6.26 DIAGNOSTICS result eventually reached `ACTION_SEND_VERIFIED` with composer empty and exact result visible. A retry was blocked by `DRAFT_MODIFIED_BY_USER`; the saved result was preserved. Do not weaken draft protection to reduce this delay.
+- The second diagnostics snapshot ended at its own `ACTION_DETECTED` event; its own send events are outside that snapshot.
+
+Source finding:
+- `recoverAfterUpdate()` previously entered installed-version verification only for confirmation-pending/success phases. A persisted `INSTALL_DECLINED_OR_FAILED` phase returned before cleanup.
+- The receiver records this failure phase for any non-success PackageInstaller callback. A callback arriving after package replacement is a plausible explanation, but actual callback timing/status is not proven by the device report.
+
+Candidate change:
+- Reconcile `INSTALL_DECLINED_OR_FAILED` only when PackageManager confirms installed versionCode >= the persisted target versionCode.
+- Retry recovery immediately after recording a non-success receiver status, so a late callback can be reconciled. If the installed target is not reached or PackageManager inspection fails, retain the failure state.
+- Preserve all existing staged-file guards: canonical path, matching app package, archive version, SHA-256, installed/target versions, successful deletion before metadata clearing.
+- Add focused predicate tests for a matching installed target, target not reached, unrelated phase, and invalid target.
+- No send/composer, heartbeat, or monitoring logic changes.
+
+Verification status:
+- Source commits: `05e55dc64583fb9b9923d1bd609e2680d2a4f5bc`, `c92f515796c6403312a111bc451bedba60d836bf`, `9641be3f3a6abe7fbf038a9b34822852122a09b8`.
+- PR workflow run #279 / ID `48777930341` was IN_PROGRESS at last check; automated tests/build remain unverified.
+- Candidate version bump, artifact verification, and physical-device verification are pending. Do not request installation until CI succeeds and the exact APK is verified.
+
