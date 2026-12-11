@@ -103,3 +103,10 @@ Build the device-side tool layer as a small typed registry around the existing s
 ### Source review correction
 - Corrected a duplicate optional-target group introduced while tightening the registry regex. The registry now has one target capture and explicitly rejects an unparsed second/malformed `target=` field.
 - Corrected the fragment-parser comment to match its longest-window scan.
+
+
+### CI scheduling status
+- The workflow for the corrected source commit was created as run #343 but cancelled before GitHub assigned a build job. It produced no test or build result.
+- The previous actionable test run (#326) did compile sources but failed four marker/registry assertions. Those assertions have been addressed in the current source; Python regex checks were used only as a sanity check and do not replace Kotlin/Gradle CI.
+- Re-triggering the full workflow once after the source fixes; do not treat any cancelled run as verification.
+- Additional device capabilities are intentionally held until the Android unit-test and APK-build gates pass. This bridge remains the tablet-side adapter, not the missing main ODIN reasoning runtime.
