@@ -30,7 +30,7 @@ class StagedApkCleanupTest {
     )
 
     @Test
-    fun deletesOnlyMatchingObsoleteApkAfterInstalledTargetIsVerified() {
+    fun allowsCleanupOnlyForMatchingObsoleteApkAfterInstalledTargetIsVerified() {
         assertTrue(shouldCleanupStagedApk(snapshot(), "org.hermes.bridge.v2"))
     }
 
