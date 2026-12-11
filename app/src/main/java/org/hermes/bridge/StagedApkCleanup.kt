@@ -12,6 +12,15 @@ internal data class StagedApkCleanupSnapshot(
     val updateTargetVersionCode: Long
 )
 
+internal fun isInstalledTargetVerifiedDespiteFailure(
+    phase: String,
+    installedVersionCode: Long,
+    targetVersionCode: Long
+): Boolean =
+    phase == "INSTALL_DECLINED_OR_FAILED" &&
+        targetVersionCode > 0L &&
+        installedVersionCode >= targetVersionCode
+
 internal fun shouldCleanupStagedApk(
     snapshot: StagedApkCleanupSnapshot,
     expectedPackageName: String
