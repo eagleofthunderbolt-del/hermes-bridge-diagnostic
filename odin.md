@@ -39,3 +39,32 @@ Add a useful root README describing the existing project accurately, based on th
 ### Remaining work
 - Confirm the documentation commit's GitHub Actions result if a workflow was triggered.
 - Future implementation changes must continue to update this log and the regression baseline when behavior or evidence changes.
+
+## Work session: 2026-12-11 — ODIN/HERMES development methods
+
+### Intent
+Record the user's instruction to apply three existing engineering skill sets as working methods during ODIN/HERMES development, rather than installing them or merely recommending them.
+
+### Working methods adopted
+- **Ponytail:** use disciplined, minimal, maintainable engineering; prefer the smallest complete change and avoid unnecessary complexity.
+- **Addy Osmani Agent Skills:** use structured planning, architecture, implementation, testing, security review, and code review as appropriate to the task.
+- **Caveman:** keep context concise and task-relevant; reduce unnecessary token/context use; preserve only useful information and avoid bloated explanations or implementation.
+
+### Application rules
+- Apply these methods together when performing ODIN/HERMES engineering work.
+- Treat them as development practices, not as permission to install software, add dependencies, or modify repositories automatically.
+- Continue to follow this file and `docs/REGRESSION_BASELINE.md` before repository changes.
+- Preserve the existing evidence standard: distinguish source inspection, automated test/CI results, and physical-device verification. Never claim success without the corresponding evidence.
+- Ask the user for clarification when scope or intent is genuinely ambiguous; do not guess.
+
+### Changes made
+- Updated this external project log only.
+- No skill repositories were installed, copied, or integrated.
+- No application source code, build configuration, dependencies, or runtime behavior were changed.
+
+### Verification
+- Read the current `odin.md` and `docs/REGRESSION_BASELINE.md` before editing.
+- This is a documentation-only update. No build, tests, or physical-device checks were run or required.
+
+### Remaining limitations
+- These methods are recorded as project working standards. This entry does not claim the upstream skill repositories are installed or that their contents have been vendored into this repository.
