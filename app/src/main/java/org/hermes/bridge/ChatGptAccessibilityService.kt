@@ -568,7 +568,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
             } else {
                 scheduleUncertainPendingReview(
                     requestId,
-                    if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L\n                    else (UNCERTAIN_ACTION_TTL_MS - (checkedAt - submittedAt)).coerceAtLeast(1000L)
+                    if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L\n                    else if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L
+                    else (UNCERTAIN_ACTION_TTL_MS - (checkedAt - submittedAt)).coerceAtLeast(1000L)
                 )
             }
             // Absence or ambiguity is not proof of non-delivery. Never replay this result.
