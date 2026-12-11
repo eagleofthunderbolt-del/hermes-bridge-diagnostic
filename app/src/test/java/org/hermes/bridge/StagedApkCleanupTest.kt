@@ -30,6 +30,39 @@ class StagedApkCleanupTest {
     )
 
     @Test
+    fun reconcilesFailureStatusWhenPackageManagerConfirmsTargetIsInstalled() {
+        assertTrue(
+            isInstalledTargetVerifiedDespiteFailure(
+                "INSTALL_DECLINED_OR_FAILED", 61L, 61L
+            )
+        )
+        assertTrue(
+            isInstalledTargetVerifiedDespiteFailure(
+                "INSTALL_DECLINED_OR_FAILED", 62L, 61L
+            )
+        )
+    }
+
+    @Test
+    fun doesNotReconcileFailureStatusWhenTargetIsNotInstalledOrPhaseIsDifferent() {
+        assertFalse(
+            isInstalledTargetVerifiedDespiteFailure(
+                "INSTALL_DECLINED_OR_FAILED", 60L, 61L
+            )
+        )
+        assertFalse(
+            isInstalledTargetVerifiedDespiteFailure(
+                "INSTALL_STAGING_FAILED", 61L, 61L
+            )
+        )
+        assertFalse(
+            isInstalledTargetVerifiedDespiteFailure(
+                "INSTALL_DECLINED_OR_FAILED", 61L, -1L
+            )
+        )
+    }
+
+    @Test
     fun allowsCleanupOnlyForMatchingObsoleteApkAfterInstalledTargetIsVerified() {
         assertTrue(shouldCleanupStagedApk(snapshot(), "org.hermes.bridge.v2"))
     }
