@@ -238,3 +238,14 @@ This file is the sole location for future ODIN collaboration and work logs.
 - APK binary manifest independently decoded and verified: package org.hermes.bridge.v2, versionName 0.6.34, versionCode 69.
 - Evidence: AUTOMATED-TEST VERIFIED; BUILD VERIFIED; ARTIFACT VERIFIED. No public release was published and no device installation or physical notification test was performed.
 - Notification monitor physical behavior remains UNVERIFIED: listener permission state, listener connection, natural ChatGPT notification receipt, explicit-signal classification, and visible Odin alert still require tablet diagnostics after installation.
+
+
+### 2026-12-11 — Current-head APK delivered; tablet verification handoff
+
+- Rechecked external project memory before continuing. The authoritative state remains: Odin 0.6.34 / versionCode 69; PR #2 is OPEN and DRAFT; no public release has been published.
+- Revalidated the current PR head `b143cb418c33561162260c9b34946bbc618a3a61`. GitHub Actions run #358 / ID `48821755857` completed SUCCESS: unit tests PASS, APK build PASS, release-manifest preparation PASS, artifact upload PASS; publication correctly SKIPPED on the feature branch.
+- Current-head artifact ID `16543306709`, 917,694 bytes, ZIP SHA-256 `8f9b8797b411d014d9316ead8a16e63162389e5129066c9bf216e384cfa5a494`.
+- Downloaded and extracted `odin-0.6.34.apk`; exact file `/mnt/data/odin-0.6.34.apk`, 925,543 bytes, SHA-256 `1d29b9c17f6858cc1340f47cf3f92c6e1ec3c57866465012d9f84c625f042ebf`. The extracted APK digest matches the previously CI-verified 0.6.34 APK.
+- The APK is available to the user for installation. No connected tablet/ADB installation interface is available in this session, so installation and runtime checks cannot be performed remotely here.
+- Physical-device checks still outstanding: install/launch; verify Android Notification access is enabled and listener reports CONNECTED; generate/observe a genuine ChatGPT notification; verify explicit-error classification and local alert/cooldown; capture a fresh Odin DIAGNOSTICS report.
+- Do not claim physical-device verification, merge PR #2, or publish a release until the tablet evidence is received and reviewed.
