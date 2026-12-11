@@ -34,6 +34,18 @@ internal object ContextContinuePolicy {
     ): Boolean = !alreadyAttempted && !hasPendingAction && !assistantGenerating
 }
 
+internal object ContextHandoffPolicy {
+    fun canInsert(
+        handoffPending: Boolean,
+        clickAccepted: Boolean,
+        clickAgeMs: Long,
+        assistantGenerating: Boolean,
+        continueControlVisible: Boolean,
+        oldActionMarkerVisible: Boolean
+    ): Boolean = handoffPending && clickAccepted && clickAgeMs >= 1200L &&
+        !assistantGenerating && !continueControlVisible && !oldActionMarkerVisible
+}
+
 class ChatGptAccessibilityService : AccessibilityService() {
     private data class SendTargetCandidate(
         val node: AccessibilityNodeInfo,
@@ -346,6 +358,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Process context/action state before draft recovery or send verification.
         // This prevents a saved result from being pasted into the exhausted chat.
         processHermesAction(captured)
+        // This was previously implemented but never invoked: after navigation,
+        // the durable continuation remained WAITING_NEW_CHAT forever.
+        resumePendingContextHandoff(captured)
         val handoffBarrierActive = prefs.getBoolean("context_handoff_pending", false)
         if (!handoffBarrierActive) {
             verifyPendingAction(captured)
@@ -448,10 +463,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val visible = captured.contains("continue in a new chat", ignoreCase = true)
         if (!visible) {
-            prefs.edit()
-                .putBoolean("context_limit_notice_logged", false)
-                .putBoolean("context_continue_clicked", false)
-                .apply()
+            prefs.edit().putBoolean("context_limit_notice_logged", false).apply()
+            // Keep the click/handoff state durable while the new-chat transition
+            // is in progress. Clearing it here used to erase the only resume signal.
+            if (!prefs.getBoolean("context_handoff_pending", false)) {
+                prefs.edit().putBoolean("context_continue_clicked", false).apply()
+            }
             return
         }
         if (!prefs.getBoolean("context_limit_notice_logged", false)) {
@@ -508,6 +525,22 @@ class ChatGptAccessibilityService : AccessibilityService() {
                             target.isVisibleToUser && target.isEnabled && target.isClickable &&
                             !target.isEditable && insideRoot && compactTarget
                         ) {
+                            // Persist a minimal operational snapshot and the handoff barrier
+                            // before navigation. Never copy ordinary chat transcript text.
+                            if (!prefs.getBoolean("context_handoff_pending", false)) {
+                                val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
+                                    .find(captured)?.groupValues?.get(1).orEmpty()
+                                prefs.edit()
+                                    .putBoolean("context_handoff_pending", true)
+                                    .putBoolean("context_handoff_action_clicked", false)
+                                    .putString("context_handoff_snapshot", buildContextSnapshot(prefs))
+                                    .putString("context_handoff_old_action_id", oldActionId)
+                                    .putInt("context_handoff_retry_count", 0)
+                                    .remove("context_handoff_click_time")
+                                    .apply()
+                                recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_PREPARED",
+                                    CHATGPT_PACKAGE, "snapshot_saved=true transcript_copied=false")
+                            }
                             // Persist before the side effect so a process restart cannot
                             // blindly repeat a navigation click.
                             prefs.edit().putBoolean("context_continue_clicked", true).apply()
@@ -516,12 +549,25 @@ class ChatGptAccessibilityService : AccessibilityService() {
                                     " target_area_px=" + targetArea + " root_area_px=" + rootArea +
                                     " method=ACCESSIBILITY_ACTION_CLICK")
                             clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                            recordEvent(System.currentTimeMillis(),
+                            val clickTime = System.currentTimeMillis()
+                            recordEvent(clickTime,
                                 if (clicked) "CONTEXT_CONTINUE_CLICK_ACCEPTED" else "CONTEXT_CONTINUE_CLICK_REJECTED",
                                 CHATGPT_PACKAGE, "accessibility_action_click=" + clicked +
                                     " composer_modified=false gesture_dispatched=false")
-                            if (!clicked) {
-                                prefs.edit().putBoolean("context_continue_clicked", false).apply()
+                            if (clicked) {
+                                prefs.edit()
+                                    .putBoolean("context_handoff_action_clicked", true)
+                                    .putLong("context_handoff_click_time", clickTime)
+                                    .apply()
+                            } else {
+                                prefs.edit()
+                                    .putBoolean("context_continue_clicked", false)
+                                    .putBoolean("context_handoff_pending", false)
+                                    .putBoolean("context_handoff_action_clicked", false)
+                                    .remove("context_handoff_snapshot")
+                                    .remove("context_handoff_old_action_id")
+                                    .remove("context_handoff_click_time")
+                                    .apply()
                             }
                         } else {
                             recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_TARGET_REJECTED",
@@ -1211,18 +1257,33 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val result = prefs.getString("pending_action_result", null) ?: return
         val tool = prefs.getString("pending_action_tool", "DEVICE_TIME").orEmpty()
         val clickedAt = prefs.getLong("context_handoff_click_time", 0L)
-        if (clickedAt <= 0L || System.currentTimeMillis() - clickedAt < 1200L) return
-        if (isAssistantGenerating()) {
+        val clickAgeMs = if (clickedAt > 0L) System.currentTimeMillis() - clickedAt else -1L
+        val oldActionId = prefs.getString("context_handoff_old_action_id", "").orEmpty()
+        val oldActionMarkerVisible = oldActionId.isNotBlank() &&
+            Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=" +
+                Regex.escape(oldActionId)).containsMatchIn(captured)
+        val continueControlVisible = captured.contains("continue in a new chat", ignoreCase = true)
+        val assistantGenerating = isAssistantGenerating()
+        if (!ContextHandoffPolicy.canInsert(
+                handoffPending = prefs.getBoolean("context_handoff_pending", false),
+                clickAccepted = prefs.getBoolean("context_handoff_action_clicked", false),
+                clickAgeMs = clickAgeMs,
+                assistantGenerating = assistantGenerating,
+                continueControlVisible = continueControlVisible,
+                oldActionMarkerVisible = oldActionMarkerVisible
+            )) {
+            val reason = when {
+                !prefs.getBoolean("context_handoff_action_clicked", false) -> "NAVIGATION_NOT_ACCEPTED"
+                clickAgeMs < 1200L -> "NEW_CHAT_SETTLING"
+                assistantGenerating -> "NEW_CHAT_ASSISTANT_STILL_GENERATING"
+                continueControlVisible -> "OLD_CONTEXT_CONTROL_STILL_VISIBLE"
+                oldActionMarkerVisible -> "OLD_ACTION_MARKER_STILL_VISIBLE"
+                else -> "HANDOFF_NOT_READY"
+            }
             recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_WAITING", CHATGPT_PACKAGE,
-                "id=" + id + " reason=NEW_CHAT_ASSISTANT_STILL_GENERATING")
+                "id=" + id + " reason=" + reason)
             return
         }
-
-        val oldActionId = prefs.getString("context_handoff_old_action_id", "").orEmpty()
-        if (oldActionId.isNotBlank() &&
-            Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=" +
-                Regex.escape(oldActionId)).containsMatchIn(captured)) return
-        if (captured.contains("continue in a new chat", ignoreCase = true)) return
 
         val continuationDraft = if (tool == "CONTEXT_RESUME") {
             result
@@ -1252,8 +1313,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 prefs.edit()
                     .putString("pending_action_stage", "DRAFT_SET")
                     .putBoolean("context_handoff_pending", false)
+                    .putBoolean("context_handoff_action_clicked", false)
+                    .putBoolean("context_continue_clicked", false)
                     .remove("context_handoff_snapshot")
                     .remove("context_handoff_old_action_id")
+                    .remove("context_handoff_click_time")
                     .apply()
                 recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_DRAFT_RECOVERED", CHATGPT_PACKAGE,
                     "id=" + id + " existing_draft_matches_saved_continuation=true")
@@ -1282,8 +1346,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit()
                 .putString("pending_action_stage", "DRAFT_SET")
                 .putBoolean("context_handoff_pending", false)
+                .putBoolean("context_handoff_action_clicked", false)
+                .putBoolean("context_continue_clicked", false)
                 .remove("context_handoff_snapshot")
                 .remove("context_handoff_old_action_id")
+                .remove("context_handoff_click_time")
                 .apply()
             recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_NEW_CHAT_READY", CHATGPT_PACKAGE,
                 "id=" + id + " old_marker_absent=true continuation=resume-odin")
