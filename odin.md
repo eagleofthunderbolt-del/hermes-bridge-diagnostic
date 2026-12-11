@@ -68,3 +68,11 @@ Record the user's instruction to apply three existing engineering skill sets as 
 
 ### Remaining limitations
 - These methods are recorded as project working standards. This entry does not claim the upstream skill repositories are installed or that their contents have been vendored into this repository.
+
+
+### CI follow-up verification
+- Checked GitHub Actions run #291 (ID `48808583375`) for documentation commit `3378cd9f04153a68e5c76d60a8cc85b1170c5679`.
+- Final run status: `completed`; conclusion: `success`.
+- Build job completed successfully. The unit-test step, APK build step, release publication step, and artifact-upload step all report `success`.
+- Uploaded artifact: `odin-android-apk`, artifact ID `16534734293`, size 885,123 bytes, SHA-256 `40c6294f679a4a1758412bcaab7127a2cfc204b7c7bc36fa2c5069c2578967e6`; artifact was not expired at verification time.
+- This confirms CI tests/build and artifact publication only. No physical-device installation, service reconnection, or runtime regression test was performed in this follow-up.
