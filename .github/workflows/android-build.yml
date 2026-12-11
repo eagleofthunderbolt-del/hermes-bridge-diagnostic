@@ -2,14 +2,14 @@ name: Odin Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/verified-staged-apk-cleanup-0626" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 
 concurrency:
   group: odin-android-release
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -67,7 +67,7 @@ jobs:
           echo "version=$VERSION_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Publish latest Odin update
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip-release]')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
