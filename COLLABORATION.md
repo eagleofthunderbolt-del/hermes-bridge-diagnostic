@@ -337,3 +337,15 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Important unresolved device evidence: two installed app identities are not physically mapped; the 0.6.34 notification listener is reported connected but has zero ChatGPT notification callbacks in the latest supplied diagnostics; classifier and local alert stages remain unexercised. The text-transfer app has no physical-device test report.
 - Review decision: inventory and source/document review complete; no code change or new build was warranted. Keep the 0.6.34 PR draft and preserve both app installations/data until device package/version evidence is available.
 - Evidence: REPOSITORY INVENTORY VERIFIED; CURRENT-HEAD CI VERIFIED FOR BOTH REPOSITORIES; SOURCE/DOCUMENT REVIEWED; PHYSICAL APP IDENTITY AND DEVICE RUNTIME UNVERIFIED.
+
+
+### 2026-12-11 — ODIN TEST SESSION — CI REVALIDATION AND READ-ONLY DEVICE PROBE
+
+- User request: “Let's test odin”. Re-read Odin/MODE_OVERRIDE.md (SUPERVISED) and the external project-memory tail, then read this collaboration log before inspecting repository state.
+- Android bridge branch revalidated at exact head 87c186ca0bb557987e748339ab629f5003096446; PR #2 remains OPEN, DRAFT, UNMERGED, and GitHub currently reports mergeable=false. No merge or release action taken.
+- Exact-head GitHub Actions push run #369 / ID 48825734770 completed SUCCESS. Job build: Run unit tests PASS; Build Odin APK PASS; Prepare signed release manifest PASS; Upload CI artifact PASS; Publish latest Odin update SKIPPED. Artifact ID 16545650214, size 917,694 bytes, digest sha256:1f47088361cd30e71b3ab12bae9f2e388e44a8d67029f8af37b69bd99d48ee7c; artifact not expired. This is BUILD VERIFIED / AUTOMATED-TEST VERIFIED, not device verification.
+- Separate odin-chat-bridge main head 65d7814efa0c58ee87861cc69c5159a9db3ae3a2 revalidated against run #151 / ID 48824099451: unit tests PASS, debug APK assembly PASS, artifact upload PASS. This verifies the separate Signal Inbox app's CI only; it does not test integration with the Android bridge.
+- Source inspection confirmed the bridge's supported read-only probe syntax: ODIN_ACTION: DIAGNOSTICS id=<bounded-id>. The tool registry allowlists DIAGNOSTICS and the parser rejects unknown tools/malformed IDs. DIAGNOSTICS does not request a device mutation.
+- A live read-only DIAGNOSTICS action marker is being emitted in this chat as request ID odin-test-20261211-01. Expected evidence is an ODIN_RESULT diagnostics response from the tablet. At log time, no such response has yet been received; detection, dispatch, device execution, and result-send remain PHYSICAL-DEVICE UNVERIFIED.
+- No application source changes, new APK build, install, tablet setting changes, draft changes, merge, or public release were made in this test session.
+- Next step: inspect the returned ODIN_RESULT if it arrives. If no result arrives, use a fresh tablet diagnostics report to localize the first failed stage; do not infer the cause from silence alone.
