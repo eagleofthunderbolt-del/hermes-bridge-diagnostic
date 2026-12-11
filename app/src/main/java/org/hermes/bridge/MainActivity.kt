@@ -158,7 +158,12 @@ class MainActivity : Activity() {
                             "last_service_event_time", "last_chatgpt_event_time",
                             "last_other_event_time", "chatgpt_event_count", "other_event_count",
                             "capture_count", "duplicate_capture_count", "no_active_root_count",
-                            "rejected_root_count"
+                            "rejected_root_count", "chat_health_notification_count",
+                            "chat_health_last_notification_time", "chat_health_signal_count",
+                            "chat_health_last_signal_time", "chat_health_last_signal_category",
+                            "chat_health_alert_attempt_count", "chat_health_last_alert_attempt_time",
+                            "chat_health_last_alert_post_outcome", "chat_health_alert_post_accepted_count",
+                            "chat_health_alert_cooldown_suppressed_count", "chat_health_alert_post_blocked_count"
                         )
                         val edit = prefs.edit()
                         diagnosticKeys.forEach { edit.remove(it) }
@@ -333,6 +338,22 @@ class MainActivity : Activity() {
             appendLine("Last ChatGPT error signal: ").append(formatTime(prefs.getLong("chat_health_last_signal_time", 0L)))
             appendLine("Last local alert: ").append(formatTime(prefs.getLong("chat_health_last_alert_time", 0L)))
             appendLine("Last signal source: ").append(prefs.getString("chat_health_last_source", "none"))
+            appendLine("Notification listener last reported state: ")
+                .append(if (prefs.getBoolean("chat_health_listener_connected", false)) "CONNECTED" else "NOT CONNECTED")
+            appendLine("Last notification listener connection: ")
+                .append(formatTime(prefs.getLong("chat_health_listener_last_connected_time", 0L)))
+            appendLine("Last notification listener disconnection: ")
+                .append(formatTime(prefs.getLong("chat_health_listener_last_disconnected_time", 0L)))
+            appendLine("ChatGPT notifications observed: ").append(prefs.getInt("chat_health_notification_count", 0))
+            appendLine("Last ChatGPT notification: ").append(formatTime(prefs.getLong("chat_health_last_notification_time", 0L)))
+            appendLine("Explicit ChatGPT error signals detected: ").append(prefs.getInt("chat_health_signal_count", 0))
+            appendLine("Last signal category: ").append(prefs.getString("chat_health_last_signal_category", "none"))
+            appendLine("Alert attempts: ").append(prefs.getInt("chat_health_alert_attempt_count", 0))
+            appendLine("Last alert attempt: ").append(formatTime(prefs.getLong("chat_health_last_alert_attempt_time", 0L)))
+            appendLine("Last alert post outcome: ").append(prefs.getString("chat_health_last_alert_post_outcome", "NOT_ATTEMPTED"))
+            appendLine("Alerts accepted by NotificationManager: ").append(prefs.getInt("chat_health_alert_post_accepted_count", 0))
+            appendLine("Alerts suppressed by cooldown: ").append(prefs.getInt("chat_health_alert_cooldown_suppressed_count", 0))
+            appendLine("Alert posts blocked by SecurityException: ").append(prefs.getInt("chat_health_alert_post_blocked_count", 0))
             appendLine("Monitoring: ").append(if (paused) "PAUSED (events are not processed)" else "RUNNING")
             appendLine("Keep screen awake: ").append(if (enabled && !paused) "ON while Odin screen is visible" else "OFF")
             appendLine("Last service connection: ").append(formatTime(connected))

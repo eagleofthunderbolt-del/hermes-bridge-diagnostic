@@ -36,4 +36,11 @@ class ChatHealthSignalsTest {
             ChatHealthSignals.classify("  THERE WAS AN ERROR   ")
         )
     }
+    @Test
+    fun alertCooldownOnlySuppressesSameCategoryWithinWindow() {
+        assertEquals(true, ChatHealthAlertPolicy.isCooldownActive("CHATGPT_EXPLICIT_ERROR", "CHATGPT_EXPLICIT_ERROR", 1_000L, 2_000L, 5_000L))
+        assertEquals(false, ChatHealthAlertPolicy.isCooldownActive("CHATGPT_EXPLICIT_ERROR", "OTHER_CATEGORY", 1_000L, 2_000L, 5_000L))
+        assertEquals(false, ChatHealthAlertPolicy.isCooldownActive("CHATGPT_EXPLICIT_ERROR", "CHATGPT_EXPLICIT_ERROR", 1_000L, 6_000L, 5_000L))
+        assertEquals(false, ChatHealthAlertPolicy.isCooldownActive("CHATGPT_EXPLICIT_ERROR", "CHATGPT_EXPLICIT_ERROR", 2_000L, 1_000L, 5_000L))
+    }
 }

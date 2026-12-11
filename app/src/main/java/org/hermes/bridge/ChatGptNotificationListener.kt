@@ -18,10 +18,33 @@ import java.util.Locale
  * A local Odin alert is raised only for a small set of explicit service/error phrases.
  */
 class ChatGptNotificationListener : NotificationListenerService() {
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        val now = System.currentTimeMillis()
+        getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE).edit()
+            .putBoolean("chat_health_listener_connected", true)
+            .putLong("chat_health_listener_last_connected_time", now)
+            .apply()
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        val now = System.currentTimeMillis()
+        getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE).edit()
+            .putBoolean("chat_health_listener_connected", false)
+            .putLong("chat_health_listener_last_disconnected_time", now)
+            .apply()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null || sbn.packageName != CHATGPT_PACKAGE) return
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         if (prefs.getBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, false)) return
+        val now = System.currentTimeMillis()
+        prefs.edit()
+            .putInt("chat_health_notification_count", prefs.getInt("chat_health_notification_count", 0) + 1)
+            .putLong("chat_health_last_notification_time", now)
+            .apply()
 
         val extras = sbn.notification.extras
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
@@ -29,7 +52,24 @@ class ChatGptNotificationListener : NotificationListenerService() {
         val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
         val category = ChatHealthSignals.classify(listOf(title, text, bigText).joinToString(" "))
             ?: return
-        ChatHealthNotifier.alert(this, category, "notification")
+
+        // Store only the fixed category and timestamps. Never persist notification content.
+        prefs.edit()
+            .putInt("chat_health_signal_count", prefs.getInt("chat_health_signal_count", 0) + 1)
+            .putLong("chat_health_last_signal_time", now)
+            .putString("chat_health_last_signal_category", category)
+            .apply()
+        val outcome = ChatHealthNotifier.alert(this, category, "notification")
+        val edit = prefs.edit()
+            .putInt("chat_health_alert_attempt_count", prefs.getInt("chat_health_alert_attempt_count", 0) + 1)
+            .putLong("chat_health_last_alert_attempt_time", now)
+            .putString("chat_health_last_alert_post_outcome", outcome)
+        when (outcome) {
+            "POST_ACCEPTED" -> edit.putInt("chat_health_alert_post_accepted_count", prefs.getInt("chat_health_alert_post_accepted_count", 0) + 1)
+            "COOLDOWN_SUPPRESSED" -> edit.putInt("chat_health_alert_cooldown_suppressed_count", prefs.getInt("chat_health_alert_cooldown_suppressed_count", 0) + 1)
+            "POST_BLOCKED_SECURITY_EXCEPTION" -> edit.putInt("chat_health_alert_post_blocked_count", prefs.getInt("chat_health_alert_post_blocked_count", 0) + 1)
+        }
+        edit.apply()
     }
 
     companion object {
@@ -70,66 +110,59 @@ internal object ChatHealthSignals {
     }
 }
 
+internal object ChatHealthAlertPolicy {
+    fun isCooldownActive(lastCategory: String?, category: String, lastAlertTime: Long, now: Long, cooldownMs: Long): Boolean =
+        lastCategory == category && lastAlertTime > 0L && now >= lastAlertTime && now - lastAlertTime < cooldownMs
+}
+
 internal object ChatHealthNotifier {
     private const val CHANNEL_ID = "chat_health_alerts"
     private const val NOTIFICATION_ID = 63201
     private const val ALERT_COOLDOWN_MS = 5L * 60L * 1000L
 
-    fun alert(context: Context, category: String, source: String) {
-        val prefs = context.getSharedPreferences(
-            ChatGptAccessibilityService.PREFS_NAME, Context.MODE_PRIVATE
-        )
+    fun alert(context: Context, category: String, source: String): String {
+        val prefs = context.getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val lastAlert = prefs.getLong("chat_health_last_alert_time", 0L)
         val lastCategory = prefs.getString("chat_health_last_category", "")
-        if (lastCategory == category && now - lastAlert < ALERT_COOLDOWN_MS) return
-
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID,
-                    "ChatGPT health alerts",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = "Alerts when ChatGPT publishes an explicit error notification"
-                }
-            )
+        if (ChatHealthAlertPolicy.isCooldownActive(lastCategory, category, lastAlert, now, ALERT_COOLDOWN_MS)) {
+            return "COOLDOWN_SUPPRESSED"
         }
-        val openApp = PendingIntent.getActivity(
-            context,
-            63201,
-            Intent(context, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(context, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(context)
-        }.setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle("ChatGPT may need attention")
-            .setContentText("Odin detected an explicit ChatGPT error. Open the chat and check its status.")
-            .setStyle(
-                Notification.BigTextStyle().bigText(
+        return try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "ChatGPT health alerts", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                        description = "Alerts when ChatGPT publishes an explicit error notification"
+                    }
+                )
+            }
+            val openApp = PendingIntent.getActivity(
+                context, 63201, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Notification.Builder(context, CHANNEL_ID)
+            } else {
+                @Suppress("DEPRECATION")
+                Notification.Builder(context)
+            }.setSmallIcon(android.R.drawable.stat_notify_error)
+                .setContentTitle("ChatGPT may need attention")
+                .setContentText("Odin detected an explicit ChatGPT error. Open the chat and check its status.")
+                .setStyle(Notification.BigTextStyle().bigText(
                     "Odin detected an explicit ChatGPT error signal from a notification. " +
                         "It did not save the notification text or conversation content."
-                )
-            )
-            .setContentIntent(openApp)
-            .setAutoCancel(true)
-            .build()
-
-        try {
+                ))
+                .setContentIntent(openApp)
+                .setAutoCancel(true)
+                .build()
             manager.notify(NOTIFICATION_ID, notification)
-            prefs.edit()
-                .putLong("chat_health_last_alert_time", now)
+            prefs.edit().putLong("chat_health_last_alert_time", now)
                 .putString("chat_health_last_category", category)
-                .putString("chat_health_last_source", source)
-                .putLong("chat_health_last_signal_time", now)
-                .apply()
+                .putString("chat_health_last_source", source).apply()
+            "POST_ACCEPTED"
         } catch (_: SecurityException) {
-            prefs.edit().putString("chat_health_alert_status", "NOTIFICATION_POST_BLOCKED").apply()
+            "POST_BLOCKED_SECURITY_EXCEPTION"
         }
     }
 }

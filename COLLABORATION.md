@@ -80,3 +80,14 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Separate observations: updater reports CHECK_FAILED because latest release lacks official odin-update.json; this is not evidence about notification monitoring. Existing action history includes one long send verification (403,078 ms) and several later diagnostics sends verified in roughly 2.1–6.0 seconds; this shows variable send latency, not a notification-monitor result.
 - First unresolved stage for the requested notification feature: diagnostics/observability does not currently establish whether Android granted notification-listener access or whether the listener connected and received events.
 - Next justified engineering step: inspect current listener implementation, manifest, and diagnostics assembly. Add privacy-preserving diagnostic fields for notification-listener access grant, listener connected state/last connection, ChatGPT notification event count/last event, allowlisted signal category count, and alert-post outcome. Never retain or log original notification text. Add focused tests and run the full mandatory CI/build verification before asking the user to install another APK.
+
+
+### 2026-12-11 — Notification-monitor diagnostics implementation attempt and branch reconciliation
+
+- An initial prepared commit, 8239422663587823a2470aa4ab229506d543e7ed, was created against an outdated parent and was not applied to the branch.
+- A second prepared commit, 2c47625cc56888b4ba5e0e3356098c9b72e9e53b, was based on branch head 14f80d5418be976e88c5796d30701d51817e42c7. The branch advanced again before the compare-and-swap ref update, so it was not applied. No branch history was overwritten.
+- Re-read the current collaboration log and inspected later repository changes, preserving the existing Odin logo and notification-settings UI.
+- Source gap remains: listener lifecycle, ChatGPT notification receipt counts, classified signal counts, and alert-post outcomes are not exposed in diagnostics.
+- The current implementation adds those fields while retaining only fixed categories, counters, and timestamps. Raw notification title/body/expanded text remains transient-only.
+- Version bumped last in this change set: Odin 0.6.33 / versionCode 68.
+- CI, APK build, artifact publication, and physical-device verification remain PENDING.
