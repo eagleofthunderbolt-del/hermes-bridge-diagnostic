@@ -68,3 +68,15 @@ This file is the sole location for future ODIN collaboration and work logs.
 - No evidence yet that the notification listener connected, received a ChatGPT notification, classified an explicit error, or posted an Odin alert.
 - Evidence classification: permission/settings setup USER-REPORTED; end-to-end notification monitor UNVERIFIED.
 - Next required evidence: request a fresh Odin DIAGNOSTICS report and inspect listener permission/connection state. Then observe normal notification delivery; do not manufacture a failure.
+
+
+### 2026-12-11 — Odin 0.6.32 diagnostics received after notification-access setup
+
+- User supplied a fresh Odin 0.6.32 / versionCode 67 diagnostics report.
+- Confirmed by report: Accessibility service enabled in Android settings; monitoring RUNNING; last service connection at 19:07:32.339; last accessibility callback and ChatGPT event at 19:10:35.605; 296,778 ChatGPT accessibility events recorded; paused=false.
+- The report does NOT expose NotificationListenerService permission state, listener connection/disconnection callbacks, notification count, last notification timestamp, classified signal count, cooldown/dedup state, or Odin alert-delivery result. Therefore it cannot verify that notification access is granted or that the notification monitor is operating.
+- The report's “Service enabled in Android settings: YES” refers to the accessibility service section, not notification-listener access. Do not conflate these permissions.
+- Evidence classification: Accessibility monitoring PHYSICAL-DEVICE REPORTED by diagnostics; notification listener and alert path UNVERIFIED.
+- Separate observations: updater reports CHECK_FAILED because latest release lacks official odin-update.json; this is not evidence about notification monitoring. Existing action history includes one long send verification (403,078 ms) and several later diagnostics sends verified in roughly 2.1–6.0 seconds; this shows variable send latency, not a notification-monitor result.
+- First unresolved stage for the requested notification feature: diagnostics/observability does not currently establish whether Android granted notification-listener access or whether the listener connected and received events.
+- Next justified engineering step: inspect current listener implementation, manifest, and diagnostics assembly. Add privacy-preserving diagnostic fields for notification-listener access grant, listener connected state/last connection, ChatGPT notification event count/last event, allowlisted signal category count, and alert-post outcome. Never retain or log original notification text. Add focused tests and run the full mandatory CI/build verification before asking the user to install another APK.
