@@ -63,6 +63,13 @@ allowlisted action names and valid action IDs, then passes a canonical marker
 to the existing parser. Ordinary text is not persisted. The complete-node
 detection path remains unchanged.
 
+
+The first 0.6.20 CI attempt exposed an ambiguity in the new parser test when
+an optional target ID followed a fragment-split action ID. That attempt failed
+at the unit-test gate and did not publish an APK. The parser was tightened to
+preserve fragment boundaries, require an ID/target boundary, and search only
+bounded adjacent-fragment windows before retrying the build.
+
 ## Regression invariants
 
 Future changes must preserve all of the following:

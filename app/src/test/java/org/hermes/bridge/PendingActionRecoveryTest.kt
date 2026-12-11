@@ -77,7 +77,7 @@ class PendingActionRecoveryTest {
         assertEquals(
             "ODIN_ACTION: CONFIRM_NOT_SENT id=recover-1 target=pending-9",
             findActionMarkerAcrossFragments(
-                listOf("ODIN_ACTION: CONFIRM_NOT_SENT", " id=recover-1", " target=pending-9"),
+                listOf("ODIN_ACTION: CONFIRM_NOT_SENT", " id=recover-", "1", " target=pending-", "9"),
                 16000
             )
         )
