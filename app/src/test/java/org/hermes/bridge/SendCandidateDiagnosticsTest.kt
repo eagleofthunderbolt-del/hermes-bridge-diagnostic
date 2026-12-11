@@ -140,3 +140,21 @@ class ContextContinuePolicyTest {
         assertFalse(ContextContinuePolicy.canAttempt(false, false, true))
     }
 }
+
+
+class ContextHandoffPolicyTest {
+    @Test
+    fun requiresAcceptedNavigationAndSettledNewChatBeforeInsert() {
+        assertTrue(ContextHandoffPolicy.canInsert(true, true, 1200L, false, false, false))
+        assertFalse(ContextHandoffPolicy.canInsert(true, false, 5000L, false, false, false))
+        assertFalse(ContextHandoffPolicy.canInsert(true, true, 1199L, false, false, false))
+    }
+
+    @Test
+    fun blocksHandoffWhileOldContextOrGenerationRemains() {
+        assertFalse(ContextHandoffPolicy.canInsert(true, true, 2000L, true, false, false))
+        assertFalse(ContextHandoffPolicy.canInsert(true, true, 2000L, false, true, false))
+        assertFalse(ContextHandoffPolicy.canInsert(true, true, 2000L, false, false, true))
+        assertFalse(ContextHandoffPolicy.canInsert(false, true, 2000L, false, false, false))
+    }
+}
