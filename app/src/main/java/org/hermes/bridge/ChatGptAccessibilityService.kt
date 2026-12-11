@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
 import android.os.BatteryManager
 import android.os.PowerManager
@@ -637,6 +639,39 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
     }
 
+
+    // Read only network health snapshot. Never expose SSID, BSSID, IP addresses,
+    // carrier identity, or other network identifiers to the conversation.
+    private fun buildDeviceNetworkResult(requestId: String): String {
+        val connectivity = getSystemService(CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork
+        val capabilities = network?.let { connectivity.getNetworkCapabilities(it) }
+        val transports = buildSet {
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) add("WIFI")
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true) add("CELLULAR")
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true) add("ETHERNET")
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) add("VPN")
+            if (capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) == true) add("BLUETOOTH")
+        }
+        return formatDeviceNetworkResult(
+            requestId,
+            DeviceNetworkSnapshot(
+                networkAvailable = network != null,
+                capabilitiesAvailable = capabilities != null,
+                internetCapability = capabilities?.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_INTERNET
+                ) == true,
+                validated = capabilities?.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_VALIDATED
+                ) == true,
+                captivePortal = capabilities?.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL
+                ) == true,
+                transports = transports
+            )
+        )
+    }
+
     private fun buildDiagnosticsResult(requestId: String): String {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val actionHistory = prefs.getString("action_history", "").orEmpty()
@@ -993,6 +1028,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             "DEVICE_TIME" -> "ODIN_RESULT id=" + requestId +
                 " tool=DEVICE_TIME value=" + formatTimestamp(System.currentTimeMillis())
             "DEVICE_STATUS" -> buildDeviceStatusResult(requestId)
+            "DEVICE_NETWORK" -> buildDeviceNetworkResult(requestId)
             "DIAGNOSTICS" -> buildDiagnosticsResult(requestId)
             else -> return
         }

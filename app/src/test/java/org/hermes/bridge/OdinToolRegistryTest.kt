@@ -9,7 +9,7 @@ class OdinToolRegistryTest {
     @Test
     fun registryContainsOnlyExplicitDeviceActions() {
         assertEquals(
-            setOf("DEVICE_TIME", "DEVICE_STATUS", "DIAGNOSTICS", "UPDATE_SELF", "CONFIRM_NOT_SENT"),
+            setOf("DEVICE_TIME", "DEVICE_STATUS", "DEVICE_NETWORK", "DIAGNOSTICS", "UPDATE_SELF", "CONFIRM_NOT_SENT"),
             OdinTool.values().map { it.name }.toSet()
         )
     }

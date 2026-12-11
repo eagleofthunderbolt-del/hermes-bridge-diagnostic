@@ -110,3 +110,25 @@ Build the device-side tool layer as a small typed registry around the existing s
 - The previous actionable test run (#326) did compile sources but failed four marker/registry assertions. Those assertions have been addressed in the current source; Python regex checks were used only as a sanity check and do not replace Kotlin/Gradle CI.
 - Re-triggering the full workflow once after the source fixes; do not treat any cancelled run as verification.
 - Additional device capabilities are intentionally held until the Android unit-test and APK-build gates pass. This bridge remains the tablet-side adapter, not the missing main ODIN reasoning runtime.
+
+
+## 2026-12-11 — CI verified; add read-only network health tool
+
+### CI evidence
+- Workflow run #346 (`48820512882`) completed successfully on commit `6cb009074e0d59b83638e60c73f3d386624f8990`.
+- Full `:app:testDebugUnitTest` passed; `:app:assembleDebug` passed; release manifest, publication, and artifact upload passed.
+- CI artifact `odin-android-apk`, ID `16543555370`, SHA-256 `36b1cdf17f98a1cf94ce5136d24543630a06bec05e5306137a1b4dab4ff7a920`.
+- This verifies the current tool-registry/parser source on CI. It does not prove installation or runtime behavior on the tablet.
+
+### New tool in review branch
+- Add `DEVICE_NETWORK` as a read-only, allowlisted device tool.
+- Report only active-network availability, capabilities availability, internet capability, validated/captive-portal state, and coarse transport type.
+- Do not expose SSID, BSSID, IP address, carrier, or other network identifiers.
+- Add only Android's normal `ACCESS_NETWORK_STATE` permission.
+- Add pure formatter tests and registry allowlist coverage.
+- Bump candidate to Odin 0.6.26 / versionCode 61.
+- Gate GitHub release publication to push events so pull-request CI can test/build without publishing a release. The main-branch push remains the release gate.
+
+### Verification status
+- Changes are staged on `feat/device-network-tool`.
+- Pull-request CI and physical-tablet verification remain pending.
