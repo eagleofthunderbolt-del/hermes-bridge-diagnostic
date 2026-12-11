@@ -269,3 +269,42 @@ Verification:
   Confirm the displayed status and phase agree, and separately inspect staged
   APK diagnostics. This change does not establish staged-file integrity or
   silent installation capability.
+
+
+## Odin 0.6.26 candidate — guarded cleanup of obsolete staged APK
+
+Observed device evidence on 0.6.25:
+- Installed version is 0.6.25 / versionCode 60 and updater phase is
+  POST_UPDATE_VERIFIED.
+- Canonical staged APK is a valid 0.6.20 / versionCode 55 package with matching
+  stored and actual SHA-256. The old file remains because installation copies
+  the APK into PackageInstaller but the source updater never cleans it.
+
+Change:
+- After the installed target version is positively verified, inspect only the
+  canonical app-private `files/odin-update.apk`.
+- Delete it only when its recorded path is canonical, stored staged version is
+  not newer than the installed version, archive package matches this app,
+  archive version matches stored staged version, and stored/actual SHA-256
+  values are valid and equal.
+- If the canonical file is already missing, clear only its stale staged
+  metadata once the recorded path and installed target checks pass.
+- Preserve APK and metadata on any uncertain identity, version, checksum,
+  inspection, or deletion result.
+- Serialize staging and post-verification cleanup through one narrow lock.
+- Cleanup is not run from the PackageInstaller success callback; it runs only
+  from post-update recovery after installed-version verification.
+- No changes to installer confirmation, monitoring/service lifecycle,
+  action processing, pending recovery, sending, or heartbeat.
+
+Tests:
+- Add pure predicate tests for successful obsolete-file cleanup eligibility,
+  missing-file metadata cleanup, unverified target, noncanonical path,
+  package/version mismatch, checksum mismatch/invalid checksum, and a staged
+  version newer than the installed app.
+- CI must run the full Android unit-test task and APK build.
+
+Evidence status:
+- Source change is a candidate until CI completes and the independent reviewer
+  inspects the exact diff.
+- Physical-device verification is required after installing 0.6.26.
