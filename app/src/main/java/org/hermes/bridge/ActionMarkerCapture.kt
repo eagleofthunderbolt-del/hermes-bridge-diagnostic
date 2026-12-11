@@ -14,7 +14,7 @@ internal fun findActionMarkerAcrossFragments(
     val parts = fragments.toList()
     val markerPattern = Regex(
         """(?:\[\s*\[\s*)?(?:O\s*D\s*I\s*N\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:|H\s*E\s*R\s*M\s*E\s*S\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:)\s*""" +
-            """(\${OdinToolRegistry.spacedToolPattern()})\s*""" +
+            """(${OdinToolRegistry.spacedToolPattern()})\s*""" +
             """I\s*D\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}?)""" +
             """(?:\s+T\s*A\s*R\s*G\s*E*T\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}?))?""" +
             """\s*(?:\]\])?$""",
