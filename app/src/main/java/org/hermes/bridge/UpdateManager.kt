@@ -216,7 +216,8 @@ object UpdateManager {
         val targetCode = prefs.getLong("updater_target_version_code", -1L)
         val targetName = prefs.getString("updater_target_version_name", "").orEmpty()
 
-        if ((phase == "INSTALL_CONFIRMATION_PENDING" || phase == "INSTALL_SUCCESS_RESTARTING") &&
+        if ((phase == "INSTALL_CONFIRMATION_PENDING" || phase == "INSTALL_SUCCESS_RESTARTING" ||
+                isInstalledTargetVerifiedDespiteFailure(phase, currentCode, targetCode)) &&
             targetCode > 0L) {
             if (currentCode >= targetCode) {
                 val pendingAction = prefs.getString("pending_action_id", null)
@@ -511,6 +512,15 @@ class HermesInstallStatusReceiver : BroadcastReceiver() {
                     .putString("updater_phase", "INSTALL_DECLINED_OR_FAILED")
                     .putString("updater_last_install_error", message.take(300))
                     .apply()
+                // PackageInstaller status can arrive after the package replacement.
+                // Reconcile against PackageManager's installed version before leaving
+                // a contradictory failure phase or retaining an obsolete staged APK.
+                try {
+                    UpdateManager.recoverAfterUpdate(context)
+                } catch (_: Exception) {
+                    // Keep the original failure state when installed-version inspection
+                    // is unavailable; the next service connection can retry recovery.
+                }
             }
         }
     }
