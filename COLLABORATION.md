@@ -119,3 +119,13 @@ This file is the sole location for future ODIN collaboration and work logs.
 - No APK was offered or installed; no release was published; no physical tablet test was performed. Launcher rendering, themes, Notification Access navigation, and permission-state refresh remain PHYSICAL-DEVICE UNVERIFIED.
 - Independent reviewer: no separate reviewer response is available in this turn; do not claim dual review.
 - Next justified step: run the complete unit-test and APK-build workflow for the exact current PR head, resolve any test failure before offering an APK, then verify artifact identity/hash. After installation, check the logo, both themes, diagnostic-card scrolling, and Notification Access shortcut/state refresh on the tablet.
+
+
+### 2026-12-11 — Enable pull-request CI for the active candidate
+
+- Investigation found the current `main` workflow had no `pull_request` trigger, so the open PR #2 could not receive a new validation run for the 0.6.33 candidate.
+- Updated `.github/workflows/android-build.yml` on `main` in commit `1041b69b9d7e57c298f15a5b72ec7181c8c35dde`: added pull-request validation and restricted release publication to push events on `main`; commits marked `[skip-release]` do not publish. The existing `cancel-in-progress: false` policy is retained.
+- This prevents a validation-only workflow change from republishing the older main-branch APK as the latest update.
+- A documentation-only synchronization entry is being appended to this PR branch to trigger the newly enabled PR workflow.
+- Exact 0.6.33 source head before the log-only synchronization: `5f99f2da5c0daee4eeb5cc023d083ee9cb3150b1`.
+- No application source or device behavior changed in the workflow-trigger fix. CI for the exact updated PR head remains PENDING; no APK should be offered until its tests/build/artifact are verified.
