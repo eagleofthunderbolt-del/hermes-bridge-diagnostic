@@ -23,6 +23,11 @@ import java.util.Date
 import java.util.Locale
 
 class ChatGptAccessibilityService : AccessibilityService() {
+    private data class SendTargetCandidate(
+        val node: AccessibilityNodeInfo,
+        val bounds: Rect,
+        val snapshot: SendCandidateSnapshot
+    )
     private val mainHandler = Handler(Looper.getMainLooper())
     private var scheduledPendingSendId: String? = null
     private var pendingSendRunnable: Runnable? = null
@@ -447,15 +452,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
         node: AccessibilityNodeInfo,
         maxDepth: Int,
         expectedLabel: String? = null
-    ): AccessibilityNodeInfo? {
+    ): Pair<AccessibilityNodeInfo, Int>? {
         var current = node.parent ?: return null
-        repeat(maxDepth) {
+        repeat(maxDepth) { depth ->
             val currentLabel = ((current.text?.toString() ?: "") + " " +
                 (current.contentDescription?.toString() ?: "")).trim().lowercase(Locale.ROOT)
             val labelMatches = expectedLabel == null || currentLabel.isBlank() || currentLabel.contains(expectedLabel)
             val clickable = current.isClickable && current.isVisibleToUser && labelMatches &&
                 current.packageName?.toString() == CHATGPT_PACKAGE
-            if (clickable) return current
+            if (clickable) return current to (depth + 1)
             val parent = current.parent
             current.recycle()
             current = parent ?: return null
@@ -640,7 +645,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private fun buildDiagnosticsResult(requestId: String): String {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val actionHistory = prefs.getString("action_history", "").orEmpty()
-            .lines().filter { it.isNotBlank() }.takeLast(40).joinToString("\n")
+            .lines().filter { it.isNotBlank() }.takeLast(70).joinToString("\n")
         val payloadBytes = listOf("latest_text", "latest_meta", "latest_nodes")
             .sumOf { key -> prefs.getString(key, "").orEmpty().toByteArray(Charsets.UTF_8).size }
         val pendingId = prefs.getString("pending_action_id", null)
@@ -702,7 +707,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Recent action history (no captured conversation text):\n")
             append(actionHistory.ifBlank { "(empty)" })
         }
-        return ("ODIN_RESULT id=" + requestId + " tool=DIAGNOSTICS\n" + report).take(10000)
+        return ("ODIN_RESULT id=" + requestId + " tool=DIAGNOSTICS\n" + report).take(14000)
     }
 
 
@@ -1542,6 +1547,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val normalizedDraft = draft.filterNot { it.isWhitespace() }
         val normalizedResult = result.filterNot { it.isWhitespace() }
+        recordEvent(System.currentTimeMillis(), "ACTION_SEND_COMPOSER_STATE", CHATGPT_PACKAGE,
+            "id=$id composer_bounds=" + bounds.flattenToString() +
+                " composer_chars=" + draft.length + " expected_chars=" + result.length +
+                " composer_empty=" + draft.isBlank() +
+                " exact_result_matches=" + (normalizedDraft == normalizedResult))
         if (normalizedDraft != normalizedResult) {
             if (draft.isBlank()) {
                 deferPendingSend(id, "COMPOSER_EMPTY_AWAITING_VERIFICATION")
@@ -1562,39 +1572,106 @@ class ChatGptAccessibilityService : AccessibilityService() {
             deferPendingSend(id, "SEND_ROOT_UNAVAILABLE")
             return
         }
-        val density = resources.displayMetrics.density
-        val candidates = ArrayList<Pair<AccessibilityNodeInfo, Rect>>()
+        val candidates = ArrayList<SendTargetCandidate>()
         var disabledSendControlVisible = false
+        var sendNodesVisited = 0
+        var labelledSendNodes = 0
+        var rejectedSendNodes = 0
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(sendRoot)
         while (queue.isNotEmpty()) {
             val node = queue.removeFirst()
             if (node.packageName?.toString() == CHATGPT_PACKAGE) {
-                val label = (node.contentDescription?.toString().orEmpty() + " " +
-                    node.text?.toString().orEmpty()).trim().lowercase(Locale.ROOT)
-                val viewId = node.viewIdResourceName.orEmpty().lowercase(Locale.ROOT)
-                val labelled = Regex("\\b(send|submit)(?:\\s+(?:message|prompt))?\\b").containsMatchIn(label) ||
-                    ((viewId.contains("send") || viewId.contains("submit")) && !viewId.contains("resend"))
+                sendNodesVisited++
+                val description = node.contentDescription?.toString().orEmpty()
+                val text = node.text?.toString().orEmpty()
+                val label = (description + " " + text).trim().lowercase(Locale.ROOT)
+                val viewId = node.viewIdResourceName.orEmpty()
+                val normalizedViewId = viewId.lowercase(Locale.ROOT)
+                val labelRegex = Regex("\\b(send|submit)(?:\\s+(?:message|prompt))?\\b")
+                val descriptionMatches = labelRegex.containsMatchIn(description.lowercase(Locale.ROOT))
+                val textMatches = labelRegex.containsMatchIn(text.lowercase(Locale.ROOT))
+                val resourceIdMatches = (normalizedViewId.contains("send") ||
+                    normalizedViewId.contains("submit")) && !normalizedViewId.contains("resend")
+                val labelled = descriptionMatches || textMatches || resourceIdMatches
                 val promotional = label.contains("upgrade") || label.contains("try pro") ||
                     label.contains("bring astra") || label.contains("full access")
                 if (labelled && !promotional) {
-                    // Keep the check simple: use the labeled control, or its clickable parent.
-                    val target = if (node.isClickable && node.isVisibleToUser && !node.isEditable) {
-                        AccessibilityNodeInfo.obtain(node)
+                    labelledSendNodes++
+                    val matchSource = when {
+                        descriptionMatches -> "CONTENT_DESCRIPTION"
+                        textMatches -> "TEXT"
+                        else -> "RESOURCE_ID"
+                    }
+                    val directClickable = node.isClickable && node.isVisibleToUser && !node.isEditable
+                    val resolvedTarget = if (directClickable) {
+                        AccessibilityNodeInfo.obtain(node) to 0
                     } else {
                         findClickableAncestor(node, 4)
                     }
-                    if (target != null && target.isVisibleToUser && target.isEnabled &&
-                        target.packageName?.toString() == CHATGPT_PACKAGE) {
-                        val b = Rect()
-                        target.getBoundsInScreen(b)
-                        if (candidates.none { it.first == target }) {
-                            candidates.add(Pair(target, b))
+                    if (resolvedTarget == null) {
+                        if (rejectedSendNodes < 12) {
+                            recordEvent(System.currentTimeMillis(), "ACTION_SEND_CANDIDATE_REJECTED",
+                                CHATGPT_PACKAGE, "id=$id reason=NO_CLICKABLE_TARGET source_match=$matchSource" +
+                                    " source_view_id=" + viewId.take(100))
+                        }
+                        rejectedSendNodes++
+                    } else {
+                        val target = resolvedTarget.first
+                        val ancestorDepth = resolvedTarget.second
+                        val targetLabel = (target.contentDescription?.toString().orEmpty() + " " +
+                            target.text?.toString().orEmpty()).lowercase(Locale.ROOT)
+                        val targetViewId = target.viewIdResourceName.orEmpty()
+                        val targetHasSendLabel = labelRegex.containsMatchIn(targetLabel) ||
+                            ((targetViewId.lowercase(Locale.ROOT).let {
+                                (it.contains("send") || it.contains("submit")) && !it.contains("resend")
+                            }))
+                        val targetPackageMatches = target.packageName?.toString() == CHATGPT_PACKAGE
+                        if (target.isVisibleToUser && target.isEnabled && targetPackageMatches) {
+                            val targetBounds = Rect()
+                            target.getBoundsInScreen(targetBounds)
+                            if (candidates.none { it.node == target }) {
+                                val snapshot = SendCandidateSnapshot(
+                                    candidateIndex = candidates.size + 1,
+                                    sourceMatch = matchSource,
+                                    sourceViewId = viewId,
+                                    sourceClassName = node.className?.toString().orEmpty(),
+                                    sourceClickable = node.isClickable,
+                                    targetViewId = targetViewId,
+                                    targetClassName = target.className?.toString().orEmpty(),
+                                    targetClickable = target.isClickable,
+                                    targetEnabled = target.isEnabled,
+                                    targetVisible = target.isVisibleToUser,
+                                    targetEditable = target.isEditable,
+                                    ancestorDepth = ancestorDepth,
+                                    targetBounds = targetBounds.flattenToString(),
+                                    composerBounds = bounds.flattenToString(),
+                                    intersectsComposer = Rect.intersects(bounds, targetBounds),
+                                    containedInComposer = bounds.contains(targetBounds),
+                                    targetHasSendLabel = targetHasSendLabel
+                                )
+                                candidates.add(SendTargetCandidate(target, targetBounds, snapshot))
+                            } else {
+                                target.recycle()
+                            }
                         } else {
+                            val reason = when {
+                                !targetPackageMatches -> "WRONG_PACKAGE"
+                                !target.isVisibleToUser -> "NOT_VISIBLE"
+                                !target.isEnabled -> "DISABLED"
+                                else -> "NOT_CLICKABLE"
+                            }
+                            if (reason == "DISABLED" && target.isVisibleToUser) disabledSendControlVisible = true
+                            if (rejectedSendNodes < 12) {
+                                recordEvent(System.currentTimeMillis(), "ACTION_SEND_CANDIDATE_REJECTED",
+                                    CHATGPT_PACKAGE, "id=$id reason=$reason source_match=$matchSource" +
+                                        " source_view_id=" + viewId.take(100) +
+                                        " target_view_id=" + targetViewId.take(100) +
+                                        " target_class=" + target.className?.toString().orEmpty().take(80))
+                            }
+                            rejectedSendNodes++
                             target.recycle()
                         }
-                    } else {
-                        target?.recycle()
                     }
                 }
                 for (i in 0 until node.childCount) {
@@ -1608,9 +1685,27 @@ class ChatGptAccessibilityService : AccessibilityService() {
             node.recycle()
         }
 
-        // Candidates are added only after a Send/Submit label is found on the
-        // control or one of its descendants, so no geometric guessing is needed.
+        candidates.take(12).forEach { candidate ->
+            recordEvent(System.currentTimeMillis(), "ACTION_SEND_CANDIDATE", CHATGPT_PACKAGE,
+                "id=$id " + SendCandidateDiagnostics.format(candidate.snapshot))
+        }
+        recordEvent(System.currentTimeMillis(), "ACTION_SEND_SCAN_SUMMARY", CHATGPT_PACKAGE,
+            "id=$id nodes_visited=" + sendNodesVisited +
+                " labelled_nodes=" + labelledSendNodes +
+                " candidate_count=" + candidates.size +
+                " rejected_count=" + rejectedSendNodes +
+                " candidate_logs=" + candidates.size.coerceAtMost(12) +
+                " omitted_candidate_logs=" + (candidates.size - 12).coerceAtLeast(0))
+
+        // Preserve the existing selection behavior. The trace now records the exact
+        // candidate metadata and the rule that selected it, without changing clicks.
         val selected = candidates.firstOrNull()
+        recordEvent(System.currentTimeMillis(), "ACTION_SEND_SELECTION", CHATGPT_PACKAGE,
+            "id=$id candidate_count=" + candidates.size +
+                " selected_candidate=" + (selected?.snapshot?.candidateIndex?.toString() ?: "none") +
+                " rule=FIRST_IN_ACCESSIBILITY_TRAVERSAL_ORDER" +
+                (selected?.let { " selected_bounds=" + it.bounds.flattenToString() +
+                    " selected_target_labelled=" + it.snapshot.targetHasSendLabel } ?: ""))
         if (selected == null) {
             deferPendingSend(id, if (disabledSendControlVisible) "SEND_CONTROL_DISABLED" else
                 "NO_SEND_CONTROL composerBounds=" + bounds.flattenToString())
@@ -1621,9 +1716,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // never replay a possibly successful send.
         prefs.edit().putString("pending_action_stage", "SEND_ATTEMPTED").apply()
         val click = try {
-            selected.first.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            selected.node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         } finally {
-            candidates.forEach { it.first.recycle() }
+            candidates.forEach { it.node.recycle() }
         }
         // Never gesture-tap a coordinate after the labeled control rejects
         // ACTION_CLICK. Leave the draft intact for safe recovery instead.
@@ -1631,7 +1726,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val submitted = click
         recordEvent(System.currentTimeMillis(), "ACTION_SEND_CLICK_RESULT", CHATGPT_PACKAGE,
             "id=" + id + " accessibility_click=" + click + " gesture_dispatched=" + gesture +
-                " submitted=" + submitted + " candidate_count=" + candidates.size)
+                " submitted=" + submitted + " candidate_count=" + candidates.size +
+                " selected_candidate=" + selected.snapshot.candidateIndex)
         if (!submitted) {
             prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
             deferPendingSend(id, "CLICK_AND_GESTURE_REJECTED candidates=" + candidates.size)
@@ -1639,8 +1735,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             prefs.edit().putLong("pending_action_submit_time", System.currentTimeMillis()).apply()
             schedulePendingVerification(id, 900L)
             recordEvent(System.currentTimeMillis(), "ACTION_SUBMIT_TRIGGERED_WAITING_VERIFY",
-                CHATGPT_PACKAGE, "id=$id method=" + (if (click) "ACCESSIBILITY_CLICK" else "GESTURE_TAP") +
-                    " bounds=" + selected.second.flattenToString())
+                CHATGPT_PACKAGE, "id=$id method=ACCESSIBILITY_CLICK" +
+                    " selected_candidate=" + selected.snapshot.candidateIndex +
+                    " bounds=" + selected.bounds.flattenToString())
         }
     }
 
