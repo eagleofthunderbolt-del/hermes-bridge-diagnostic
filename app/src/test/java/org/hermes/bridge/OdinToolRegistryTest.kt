@@ -9,7 +9,7 @@ class OdinToolRegistryTest {
     @Test
     fun registryContainsOnlyExplicitDeviceActions() {
         assertEquals(
-            setOf("DEVICE_TIME", "DEVICE_STATUS", "DIAGNOSTICS", "UPDATE_SELF", "CONFIRM_NOT_SENT"),
+            setOf("DEVICE_TIME", "DEVICE_STATUS", "DIAGNOSTICS", "UPDATE_SELF", "CONFIRM_NOT_SENT", "ODIN_SHOUT"),
             OdinTool.values().map { it.name }.toSet()
         )
     }
@@ -42,6 +42,7 @@ class OdinToolRegistryTest {
         assertTrue(OdinTool.DEVICE_TIME.category == OdinTool.Category.READ_ONLY)
         assertTrue(OdinTool.UPDATE_SELF.category == OdinTool.Category.UPDATE)
         assertTrue(OdinTool.CONFIRM_NOT_SENT.category == OdinTool.Category.RECOVERY)
+        assertTrue(OdinTool.ODIN_SHOUT.category == OdinTool.Category.AUTOMATION)
     }
 
     @Test

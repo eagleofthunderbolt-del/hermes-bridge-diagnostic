@@ -9,9 +9,10 @@ internal enum class OdinTool(val category: Category) {
     DEVICE_STATUS(Category.READ_ONLY),
     DIAGNOSTICS(Category.READ_ONLY),
     UPDATE_SELF(Category.UPDATE),
-    CONFIRM_NOT_SENT(Category.RECOVERY);
+    CONFIRM_NOT_SENT(Category.RECOVERY),
+    ODIN_SHOUT(Category.AUTOMATION);
 
-    internal enum class Category { READ_ONLY, UPDATE, RECOVERY }
+    internal enum class Category { READ_ONLY, UPDATE, RECOVERY, AUTOMATION }
 }
 
 internal data class OdinToolCall(

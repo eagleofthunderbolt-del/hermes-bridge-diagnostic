@@ -27,8 +27,9 @@ import org.json.JSONObject
  * Android PackageInstaller. Android still owns the final confirmation screen.
  */
 object UpdateManager {
-    private const val REPOSITORY = OdinReleaseConfig.REPOSITORY
-    private const val LATEST_RELEASE_API = OdinReleaseConfig.LATEST_RELEASE_API
+    private const val REPOSITORY = "eagleofthunderbolt-del/hermes-bridge-diagnostic"
+    private const val LATEST_RELEASE_API =
+        "https://api.github.com/repos/$REPOSITORY/releases/latest"
     private const val MANIFEST_ASSET_NAME = "odin-update.json"
     private const val PREFS = ChatGptAccessibilityService.PREFS_NAME
     private const val APK_FILE = "odin-update.apk"
@@ -61,7 +62,7 @@ object UpdateManager {
                     }
                 }
                 require(!manifestUrl.isNullOrBlank() &&
-                    OdinReleaseConfig.isOfficialReleaseAsset(manifestUrl!!)) {
+                    manifestUrl!!.startsWith("https://github.com/$REPOSITORY/releases/download/")) {
                     "Latest release does not contain the official $MANIFEST_ASSET_NAME asset."
                 }
                 val manifest = JSONObject(readHttpsText(manifestUrl!!))
@@ -85,7 +86,7 @@ object UpdateManager {
                 } else {
                     synchronized(STAGED_APK_LOCK) {
                         val apkUrl = manifest.getString("apkUrl")
-                        require(OdinReleaseConfig.isOfficialReleaseAsset(apkUrl)) {
+                        require(apkUrl.startsWith("https://github.com/$REPOSITORY/releases/download/")) {
                             "Update rejected: APK is not hosted in the official Odin release."
                         }
                         val staged = File(appContext.filesDir, APK_FILE)

@@ -88,6 +88,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
     }
     private var contextHandoffRetryRunnable: Runnable? = null
+    private var odinShoutRunnable: Runnable? = null
     override fun onServiceConnected() {
         super.onServiceConnected()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -125,6 +126,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
             val now = System.currentTimeMillis()
             prefs.edit().putLong("service_connected_time", now).apply()
             recordEvent(now, "SERVICE_CONNECTED", "", "ACCESSIBILITY_SERVICE_CONNECTED")
+            if (prefs.getLong("odin_shout_pending_since", 0L) > 0L) {
+                val elapsed = System.currentTimeMillis() - prefs.getLong("odin_shout_pending_since", 0L)
+                scheduleOdinShoutCheck((OdinShoutPolicy.INACTIVITY_TIMEOUT_MS - elapsed).coerceAtLeast(0L))
+            }
             recoverPendingDraft(350L)
             if (prefs.getBoolean("heartbeat_enabled", false)) scheduleHeartbeatCheck()
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
@@ -163,6 +168,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 pendingOtherEventCount = 0
             }
             return
+        }
+
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            captureOdinShoutSendClick(event)
         }
 
         pendingAccessibilityPackage = eventPackage
@@ -239,6 +248,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         var textNodes = 0
         var clickableNodes = 0
         var editableNodes = 0
+        var composerText: String? = null
 
         fun inspectCandidate(value: String) {
             val candidate = value.trim()
@@ -270,7 +280,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 inspectCandidate(text)
                 inspectCandidate(description)
                 if (node.isClickable) clickableNodes++
-                if (node.isEditable) editableNodes++
+                if (node.isEditable) {
+                    editableNodes++
+                    if (composerText == null) composerText = text
+                }
                 for (i in 0 until node.childCount) {
                     val child = node.getChild(i)
                     if (child != null) {
@@ -294,6 +307,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val captured = relevantOutput.toString().take(MAX_CHARS)
         val timestamp = System.currentTimeMillis()
+        if (!captured.contains("continue in a new chat", ignoreCase = true)) {
+            updateOdinShoutMonitor(composerText, timestamp)
+        }
         val eventName = eventTypeName(eventType)
         // Store metadata only. No transcript text or full accessibility-node dump.
         val metadata = buildString {
@@ -371,6 +387,237 @@ class ChatGptAccessibilityService : AccessibilityService() {
         schedulePendingSend(350L)
     }
 
+
+
+    /**
+     * Capture only an explicit ChatGPT Send control click while the composer has
+     * content. Ordinary text is read transiently and never persisted.
+     */
+    private fun captureOdinShoutSendClick(event: AccessibilityEvent) {
+        val source = event.source ?: return
+        var current: AccessibilityNodeInfo? = source
+        var isSendControl = false
+        repeat(4) {
+            val node = current ?: return@repeat
+            val label = (node.text?.toString().orEmpty() + " " +
+                node.contentDescription?.toString().orEmpty()).trim()
+            if (node.packageName?.toString() == CHATGPT_PACKAGE &&
+                OdinShoutPolicy.isSendControl(label, node.viewIdResourceName)
+            ) {
+                isSendControl = true
+            }
+            val parent = if (!isSendControl) node.parent else null
+            node.recycle()
+            current = parent
+        }
+        current?.recycle()
+        if (!isSendControl) return
+
+        val root = findChatGptRoot() ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
+        val composer = findNode(root) { it.isEditable } ?: return
+        val hasDraft = try { !composer.text?.toString().isNullOrBlank() }
+            finally { composer.recycle() }
+        if (!hasDraft) return
+
+        val now = System.currentTimeMillis()
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        // A newer explicit send supersedes an older unresponded request.
+        clearOdinShoutMonitor()
+        prefs.edit().putLong("odin_shout_send_candidate_time", now).apply()
+        recordEvent(now, "ODIN_SHOUT_SEND_CLICK_DETECTED", CHATGPT_PACKAGE,
+            "composer_nonempty=true source=explicit_send_control")
+    }
+
+    private fun updateOdinShoutMonitor(composerText: String?, now: Long) {
+        if (composerText == null) return
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val candidateAt = prefs.getLong("odin_shout_send_candidate_time", 0L)
+        if (candidateAt > 0L) {
+            val age = now - candidateAt
+            if (composerText.isBlank() && age in 0L..5_000L) {
+                prefs.edit()
+                    .remove("odin_shout_send_candidate_time")
+                    .putLong("odin_shout_pending_since", now)
+                    .putBoolean("odin_shout_generation_seen", false)
+                    .apply()
+                recordEvent(now, "ODIN_SHOUT_REQUEST_SUBMITTED", CHATGPT_PACKAGE,
+                    "composer_empty=true timeout_ms=" + OdinShoutPolicy.INACTIVITY_TIMEOUT_MS)
+                scheduleOdinShoutCheck(OdinShoutPolicy.INACTIVITY_TIMEOUT_MS)
+            } else if (age > 5_000L) {
+                prefs.edit().remove("odin_shout_send_candidate_time").apply()
+                recordEvent(now, "ODIN_SHOUT_SEND_NOT_CONFIRMED", CHATGPT_PACKAGE,
+                    "reason=COMPOSER_DID_NOT_CLEAR")
+            }
+        }
+
+        val submittedAt = prefs.getLong("odin_shout_pending_since", 0L)
+        if (submittedAt <= 0L) return
+        if (composerText.isNotBlank()) {
+            clearOdinShoutMonitor()
+            recordEvent(now, "ODIN_SHOUT_SUPPRESSED", CHATGPT_PACKAGE,
+                "reason=USER_DRAFT_PRESENT")
+            return
+        }
+        val generating = isAssistantGenerating()
+        val generationSeen = prefs.getBoolean("odin_shout_generation_seen", false)
+        if (generating) {
+            if (!generationSeen) {
+                prefs.edit().putBoolean("odin_shout_generation_seen", true).apply()
+                recordEvent(now, "ODIN_SHOUT_SUPPRESSED", CHATGPT_PACKAGE,
+                    "reason=ASSISTANT_GENERATION_OBSERVED")
+            }
+            return
+        }
+        if (generationSeen) {
+            clearOdinShoutMonitor()
+            recordEvent(now, "ODIN_SHOUT_RESPONSE_COMPLETED", CHATGPT_PACKAGE,
+                "reason=GENERATION_STOPPED")
+            return
+        }
+        val elapsed = now - submittedAt
+        scheduleOdinShoutCheck((OdinShoutPolicy.INACTIVITY_TIMEOUT_MS - elapsed).coerceAtLeast(0L))
+    }
+
+    private fun scheduleOdinShoutCheck(delayMs: Long) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getLong("odin_shout_pending_since", 0L) <= 0L ||
+            prefs.getBoolean(KEY_MONITORING_PAUSED, false)
+        ) return
+        odinShoutRunnable?.let(mainHandler::removeCallbacks)
+        lateinit var task: Runnable
+        task = Runnable {
+            if (odinShoutRunnable === task) odinShoutRunnable = null
+            val latest = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            val submittedAt = latest.getLong("odin_shout_pending_since", 0L)
+            if (submittedAt <= 0L || latest.getBoolean(KEY_MONITORING_PAUSED, false)) return@Runnable
+
+            val root = findChatGptRoot() ?: return@Runnable
+            val isChatGptVisible = root.packageName?.toString() == CHATGPT_PACKAGE
+            root.recycle()
+            if (!isChatGptVisible) return@Runnable
+
+            if (isAssistantGenerating()) {
+                if (!latest.getBoolean("odin_shout_generation_seen", false)) {
+                    latest.edit().putBoolean("odin_shout_generation_seen", true).apply()
+                    recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_SUPPRESSED",
+                        CHATGPT_PACKAGE, "reason=ASSISTANT_GENERATION_OBSERVED")
+                }
+                return@Runnable
+            }
+            if (latest.getBoolean("odin_shout_generation_seen", false)) {
+                clearOdinShoutMonitor()
+                recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_RESPONSE_COMPLETED",
+                    CHATGPT_PACKAGE, "reason=GENERATION_STOPPED")
+                return@Runnable
+            }
+            if (!OdinShoutPolicy.timeoutElapsed(
+                    System.currentTimeMillis() - submittedAt
+                )
+            ) {
+                scheduleOdinShoutCheck(
+                    (OdinShoutPolicy.INACTIVITY_TIMEOUT_MS -
+                        (System.currentTimeMillis() - submittedAt)).coerceAtLeast(0L)
+                )
+                return@Runnable
+            }
+            if (!latest.getString("pending_action_id", null).isNullOrBlank() ||
+                latest.getBoolean("context_handoff_pending", false)
+            ) {
+                clearOdinShoutMonitor()
+                recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_SUPPRESSED",
+                    CHATGPT_PACKAGE, "reason=ODIN_ACTION_OR_CONTEXT_HANDOFF_PENDING")
+                return@Runnable
+            }
+            val requestId = "auto-" + submittedAt
+            if (insertOdinShout(requestId, "inactive_after_timeout")) {
+                clearOdinShoutMonitor()
+            } else {
+                // A missing composer/root is not permission to guess. A later
+                // ChatGPT accessibility event can safely resume the pending check.
+            }
+        }
+        odinShoutRunnable = task
+        mainHandler.postDelayed(task, delayMs.coerceAtLeast(0L))
+    }
+
+    private fun clearOdinShoutMonitor() {
+        odinShoutRunnable?.let(mainHandler::removeCallbacks)
+        odinShoutRunnable = null
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .remove("odin_shout_send_candidate_time")
+            .remove("odin_shout_pending_since")
+            .remove("odin_shout_generation_seen")
+            .apply()
+    }
+
+    /**
+     * Inserts a nudge into an empty composer only. This method deliberately never
+     * taps Send, queues a send, or overwrites an existing user draft.
+     * Returns true when the attempt reached a terminal outcome.
+     */
+    private fun insertOdinShout(requestId: String, reason: String): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_MONITORING_PAUSED, false) ||
+            !prefs.getString("pending_action_id", null).isNullOrBlank() ||
+            prefs.getBoolean("context_handoff_pending", false) ||
+            isAssistantGenerating()
+        ) return false
+
+        val root = findChatGptRoot() ?: return false
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return false
+        }
+        val composer = findNode(root) { it.isEditable } ?: return false
+        val initialDraft = try { composer.text?.toString().orEmpty() }
+            finally { composer.recycle() }
+        if (initialDraft.isNotBlank()) {
+            recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_BLOCKED",
+                CHATGPT_PACKAGE, "id=" + requestId + " reason=COMPOSER_NOT_EMPTY")
+            rememberProcessedAction(requestId)
+            return true
+        }
+
+        // Reacquire the tree and re-check immediately before ACTION_SET_TEXT.
+        val freshRoot = findChatGptRoot() ?: return false
+        if (freshRoot.packageName?.toString() != CHATGPT_PACKAGE) {
+            freshRoot.recycle()
+            return false
+        }
+        val freshComposer = findNode(freshRoot) { it.isEditable } ?: return false
+        val freshDraft = try { freshComposer.text?.toString().orEmpty() }
+            catch (_: Exception) { return false }
+        if (freshDraft.isNotBlank()) {
+            freshComposer.recycle()
+            recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_BLOCKED",
+                CHATGPT_PACKAGE, "id=" + requestId + " reason=COMPOSER_CHANGED")
+            rememberProcessedAction(requestId)
+            return true
+        }
+        val message = "Are you still there? Please continue responding to my previous message."
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, message)
+        }
+        val inserted = try {
+            freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } finally {
+            freshComposer.recycle()
+        }
+        if (!inserted) {
+            recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_FAILED",
+                CHATGPT_PACKAGE, "id=" + requestId + " reason=SET_TEXT_REJECTED")
+            return false
+        }
+        rememberProcessedAction(requestId)
+        recordEvent(System.currentTimeMillis(), "ODIN_SHOUT_INSERTED",
+            CHATGPT_PACKAGE, "id=" + requestId + " reason=" + reason +
+                " composer_only=true auto_send=false")
+        return true
+    }
 
     // Detect ChatGPT's visible stop-generation control. This prevents HERMES from
     // submitting an action or switching conversations while the assistant is still
@@ -964,6 +1211,13 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val requestId = action.requestId
         val targetId = action.targetId.orEmpty()
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (tool == "ODIN_SHOUT") {
+            val processedIds = prefs.getString("processed_action_ids", "").orEmpty()
+                .split(",").filter { it.isNotBlank() }.toSet()
+            if (requestId in processedIds) return
+            insertOdinShout(requestId, "explicit_action")
+            return
+        }
         if (tool == "CONFIRM_NOT_SENT") {
             val recoveryIds = prefs.getString("processed_action_ids", "").orEmpty()
                 .split(",").filter { it.isNotBlank() }.toSet()
