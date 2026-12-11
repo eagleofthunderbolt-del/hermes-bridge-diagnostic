@@ -1,0 +1,82 @@
+# ODIN Collaboration Log
+
+This file is the sole location for future ODIN collaboration and work logs.
+
+## Operating rule
+
+- From 2026-12-11 onward, record all ODIN task activity, decisions, source changes, tests, builds, releases, artifacts, device observations, failures, and next steps only in this file.
+- Do not append ODIN work logs to `Odin/PROJECT_MEMORY.md`, Mempipe notes, or any other parallel log.
+- Before an ODIN task, read this file first, then inspect the current repository state.
+- After every attempt, including failed or incomplete attempts, append the actual work and evidence here.
+- Preserve prior entries. Never rewrite history to make a failed or unverified attempt look successful.
+- Record facts separately from hypotheses and unknowns.
+- For each meaningful change/test, include date, version, commit, workflow/run, artifact identity, named tests, device evidence, expected/actual outcome, first failed lifecycle stage if known, and next justified step.
+- Distinguish evidence:
+  - PHYSICAL-DEVICE VERIFIED
+  - AUTOMATED-TEST VERIFIED
+  - BUILD VERIFIED
+  - UNVERIFIED
+  - BROKEN
+- Build success does not establish Android device behavior.
+- Do not claim a fix is complete without the relevant evidence.
+- Keep security, privacy, user-draft preservation, deterministic authorization, and safe-send invariants intact.
+
+## Project identity and working rules
+
+- Android bridge repository: `eagleofthunderbolt-del/oden-bridge-diagnostic`.
+- Package: `org.hermes.bridge.v2`; namespace: `org.hermes.bridge`.
+- Device target: Samsung Galaxy Tab A7, SM-T505N, Android 12 / API 31.
+- Current known candidate at the time this file was created: Odin 0.6.32 / versionCode 67, commit `db0c9a46c06db1113d27fa61d6dcce1574bc390b`.
+- Existing PR #2 is OPEN, DRAFT, UNMERGED.
+- User has a tablet, not a computer. Repository/build work is handled by the assistant; physical-device actions and evidence come from the user/device.
+- Only deterministic allowlisted actions execute. AI output is untrusted.
+- Never overwrite or clear an unrelated user draft. Stage results durably before composer mutation.
+- Never blindly resend an action in SEND_ATTEMPTED or UNCERTAIN state.
+- Confirm delivery only when the composer is empty and the exact result is visible outside the composer.
+- Use positively identified Send/Submit controls; never guess coordinates.
+- Heartbeat remains disabled unless explicitly enabled.
+- Do not claim autonomous wake-up or background continuation beyond actual Android capabilities.
+- Use Ponytail Full principles for code: inspect affected code/tests/config, make the smallest complete change, reuse native platform features, preserve safeguards, add focused tests, and review complexity.
+- For each build, fetch latest source/SHAs, bump version last, monitor the exact CI run to terminal state, inspect failures, and verify artifact metadata and APK hash before offering an APK. CI build success is not physical-device verification.
+
+## Log
+
+### 2026-12-11 — User changes the sole logging destination
+
+- User instruction: “From now on put the log only In collaboration md”.
+- Effective rule: this file becomes the sole future ODIN collaboration/work log.
+- The existing external project memory was read before applying this workflow change (resource_version 5665), but it was not modified for this instruction.
+- Repository inspection at commit `db0c9a46c06db1113d27fa61d6dcce1574bc390b` found no existing root `COLLABORATION.md`; this file is being created as the single repository collaboration log.
+- Current known state carried forward for continuity: Odin 0.6.32 / versionCode 67; GitHub Actions run #297 / ID `48814702199` SUCCESS; unit tests, APK build, signed manifest preparation, and artifact upload passed; public release was skipped for the PR event; artifact ID `16537769381`; APK SHA-256 `0d030a737a480cec1db01691b85aabd59e865cdc15e12462f5ad825cacbe4f9a`.
+- Notification listener physical-device permission grant and alert delivery remain UNVERIFIED. The listener only classifies explicit error phrases in ChatGPT notifications and cannot detect silent hangs or failures that produce no notification.
+- Result: SINGLE-LOGGING-DESTINATION RULE RECORDED. Future ODIN logs belong only in this file.
+
+
+### 2026-12-11 — User reports Odin 0.6.32 installed
+
+- User report: “Installed”. Interpreted as the 0.6.32 APK installation, but exact installed version/build is not independently verified yet.
+- No notification-access permission state, ChatGPT notification setting, listener connection, received notification, or local Odin alert has been evidenced yet.
+- Evidence classification: installation is USER-REPORTED; notification-monitor operation remains UNVERIFIED.
+- Next device check: confirm Android Notification access is enabled for Odin (Settings → Apps → Special access → Notification access → Odin ChatGPT Notification Monitor) and ChatGPT notifications are enabled. Then provide a DIAGNOSTICS report and report whether an ordinary ChatGPT notification causes any Odin alert. Do not manufacture a failure or intentionally disrupt connectivity.
+- Scope reminder: 0.6.32 only detects allowlisted explicit error phrases present in ChatGPT notifications; it cannot detect silent hangs or failures that generate no notification.
+
+
+### 2026-12-11 — User confirms notification-access setup step
+
+- User report: “Done” after being instructed to enable Odin's Android Notification access and confirm ChatGPT notifications are enabled.
+- Treat both settings as USER-REPORTED only; no screenshot, Android settings readback, or device diagnostics has independently verified either setting.
+- No evidence yet that the notification listener connected, received a ChatGPT notification, classified an explicit error, or posted an Odin alert.
+- Evidence classification: permission/settings setup USER-REPORTED; end-to-end notification monitor UNVERIFIED.
+- Next required evidence: request a fresh Odin DIAGNOSTICS report and inspect listener permission/connection state. Then observe normal notification delivery; do not manufacture a failure.
+
+
+### 2026-12-11 — Odin 0.6.32 diagnostics received after notification-access setup
+
+- User supplied a fresh Odin 0.6.32 / versionCode 67 diagnostics report.
+- Confirmed by report: Accessibility service enabled in Android settings; monitoring RUNNING; last service connection at 19:07:32.339; last accessibility callback and ChatGPT event at 19:10:35.605; 296,778 ChatGPT accessibility events recorded; paused=false.
+- The report does NOT expose NotificationListenerService permission state, listener connection/disconnection callbacks, notification count, last notification timestamp, classified signal count, cooldown/dedup state, or Odin alert-delivery result. Therefore it cannot verify that notification access is granted or that the notification monitor is operating.
+- The report's “Service enabled in Android settings: YES” refers to the accessibility service section, not notification-listener access. Do not conflate these permissions.
+- Evidence classification: Accessibility monitoring PHYSICAL-DEVICE REPORTED by diagnostics; notification listener and alert path UNVERIFIED.
+- Separate observations: updater reports CHECK_FAILED because latest release lacks official odin-update.json; this is not evidence about notification monitoring. Existing action history includes one long send verification (403,078 ms) and several later diagnostics sends verified in roughly 2.1–6.0 seconds; this shows variable send latency, not a notification-monitor result.
+- First unresolved stage for the requested notification feature: diagnostics/observability does not currently establish whether Android granted notification-listener access or whether the listener connected and received events.
+- Next justified engineering step: inspect current listener implementation, manifest, and diagnostics assembly. Add privacy-preserving diagnostic fields for notification-listener access grant, listener connected state/last connection, ChatGPT notification event count/last event, allowlisted signal category count, and alert-post outcome. Never retain or log original notification text. Add focused tests and run the full mandatory CI/build verification before asking the user to install another APK.
