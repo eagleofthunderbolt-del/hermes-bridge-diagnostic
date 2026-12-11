@@ -33,6 +33,7 @@ class OdinToolRegistryTest {
         assertNull(OdinToolRegistry.parse("ODIN_ACTION: DELETE_ALL id=unsafe"))
         assertNull(OdinToolRegistry.parse("ODIN_ACTION: DIAGNOSTICS"))
         assertNull(OdinToolRegistry.parse("ODIN_ACTION: DIAGNOSTICS id=bad.id"))
+        assertNull(OdinToolRegistry.parse("ODIN_ACTION: DIAGNOSTICS id=valid target=bad.id"))
         assertNull(OdinToolRegistry.parse("ordinary conversation text"))
     }
 
