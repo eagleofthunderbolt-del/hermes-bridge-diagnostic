@@ -2762,3 +2762,18 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Changed quarantine to a two-phase synchronous commit: first persist the full uncertain archive; only after that succeeds, commit active-slot release. Archive-commit failure preserves the active slot and blocks handoff. Slot-release failure retains the already-committed archive and blocks handoff. The archived action remains UNCERTAIN and is never replayed.
 - Bumped candidate app version to Odin 0.6.41 / versionCode 76. No build or device test has run yet at this log entry; CI and physical-device behavior remain UNVERIFIED pending the workflow and tablet evidence.
 - No automatic retry, gesture tap, TTL deletion, draft overwrite, or uncertain-result resend was introduced.
+
+
+### 2026-12-11 — Odin 0.6.41 CI verification and APK artifact
+
+- GitHub Actions run #411 / ID `48852684362` completed SUCCESS on source commit `b0214ce708e295a1d8503598931464659f49f7a0`.
+- `:app:testDebugUnitTest`: PASS, including the new regression that rejects a generic clickable ancestor when only its descendant has Send/Submit label evidence.
+- `:app:assembleDebug`: PASS.
+- Signed release-manifest preparation: PASS.
+- Artifact upload: PASS. Public release publication was SKIPPED as expected for the feature branch.
+- Artifact ID `16559396716`, size 928,787 bytes; GitHub artifact SHA-256 `012e51d680a21187cd290c173a2621850a5f0179d29d6f8d7704deea06e5d5e1`.
+- Extracted APK `/mnt/data/odin-0.6.41.apk`, size 936,551 bytes; SHA-256 `7b63fbe9e8cba86e6b1c9f4bddf5b55bf98978c49d0de60916205c33e86b3e3a`.
+- Build configuration identifies package `org.hermes.bridge.v2`, versionName `0.6.41`, versionCode `76`. APK ZIP structure and artifact digest were checked; no Android SDK APK-inspection utility was available in the runtime for an independent binary-manifest dump.
+- Evidence classification: unit tests AUTOMATED-TEST VERIFIED; APK compilation BUILD VERIFIED; artifact integrity VERIFIED. Send-target behavior and two-phase archive persistence remain PHYSICAL-DEVICE UNVERIFIED.
+- No public release, PR merge, or tablet state change occurred. The existing uncertain action must not be resent.
+- Next physical-device check: install Odin 0.6.41, then test an ordinary explicit action send and a real context-limit handoff. Confirm no unlabelled ancestor is clicked; if no positively labelled Send target is exposed, ODIN must preserve the draft and report `NO_SEND_CONTROL`. For the handoff, verify archive fields survive process restart before active-slot release and the new continuation proceeds without replaying the archived result.
