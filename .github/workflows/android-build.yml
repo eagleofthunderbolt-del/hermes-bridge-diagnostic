@@ -2,7 +2,7 @@ name: Odin Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "fix/verified-staged-apk-cleanup-0626" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
