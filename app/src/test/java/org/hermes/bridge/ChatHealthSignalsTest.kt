@@ -43,4 +43,34 @@ class ChatHealthSignalsTest {
         assertEquals(false, ChatHealthAlertPolicy.isCooldownActive("CHATGPT_EXPLICIT_ERROR", "CHATGPT_EXPLICIT_ERROR", 1_000L, 6_000L, 5_000L))
         assertEquals(false, ChatHealthAlertPolicy.isCooldownActive("CHATGPT_EXPLICIT_ERROR", "CHATGPT_EXPLICIT_ERROR", 2_000L, 1_000L, 5_000L))
     }
+    @Test
+    fun formatsNotificationHealthDiagnosticsWithoutRawNotificationContent() {
+        val report = ChatHealthDiagnostics.format(
+            ChatHealthDiagnosticsSnapshot(
+                accessEnabled = true,
+                listenerConnected = true,
+                lastConnectedTime = 100L,
+                lastDisconnectedTime = 0L,
+                notificationCount = 12,
+                lastNotificationTime = 200L,
+                signalCount = 2,
+                lastSignalTime = 210L,
+                lastSignalCategory = "CHATGPT_EXPLICIT_ERROR",
+                alertAttemptCount = 2,
+                lastAlertAttemptTime = 220L,
+                lastAlertPostOutcome = "POST_ACCEPTED",
+                acceptedPostCount = 1,
+                cooldownSuppressedCount = 1,
+                postBlockedCount = 0
+            )
+        ) { time -> if (time > 0L) "time-$time" else "never" }
+
+        assertTrue(report.contains("ChatGPT notification access: ENABLED"))
+        assertTrue(report.contains("Notification listener state: CONNECTED"))
+        assertTrue(report.contains("ChatGPT notifications observed: 12"))
+        assertTrue(report.contains("Explicit error signals detected: 2"))
+        assertTrue(report.contains("Last alert post outcome: POST_ACCEPTED"))
+        assertTrue(report.contains("Alerts suppressed by cooldown: 1"))
+        assertTrue(!report.contains("notification body"))
+    }
 }
