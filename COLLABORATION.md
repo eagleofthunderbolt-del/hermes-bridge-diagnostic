@@ -2525,3 +2525,14 @@ Note: the prior archive section could not reliably isolate dated entries because
   - `664d76d1e66a36bab4c2f21588c5c5983a13d0e1`: focused tests.
   - `bb06cc403d3632a020d5ed6e8c4e05e81de65711`: version bump to Odin 0.6.37 / versionCode 72.
 - Exact-head CI is now being triggered by this collaboration-log synchronization commit. Unit tests, APK build, artifact identity/hash, and physical-device recovery remain PENDING. No APK has been offered, no public release or merge occurred, and no device state was changed. The 3,847-character saved continuation remains pending on the tablet until a verified build is installed and the device lifecycle is observed.
+
+
+### 2026-12-11 — ODIN 0.6.37 blocked pending-action recovery: exact-head CI and APK verified
+
+- Final source tree is on `fix/verified-staged-apk-cleanup-0626`, head `1fa542877b7923ec9204929d265ab0c5c031cb01`. Compared with the pre-fix head `f12bdbbf2bd24538b98533a515f126944153529b`, the change set is limited to `ChatGptAccessibilityService.kt`, the new `PendingActionRecoveryPolicy.kt`, its focused test file, the version bump, and this collaboration entry.
+- Version configuration: package `org.hermes.bridge.v2`, Odin 0.6.37 / versionCode 72.
+- GitHub Actions run #390 / ID `48836129765` ran on the exact final branch head and reached terminal SUCCESS. `:app:testDebugUnitTest`: PASS; `:app:assembleDebug`: PASS; signed release-manifest preparation: PASS; artifact upload: PASS; release publication: SKIPPED as expected for this feature branch. Job and all steps completed.
+- Artifact ID `16550408415`, ZIP size 924,500 bytes; local ZIP SHA-256 `3efed59a3635b2f4bb5d0e5fe79d3f8401fd5cb08443a12a4a7947275d108ea6`, matching the GitHub artifact digest.
+- Extracted APK `/mnt/data/odin-0.6.37.apk`, 932,323 bytes; SHA-256 `6347addba40ca45018b2552b727c48a43359fdf59c392de0a88a002ee2554d3f`. APK is from the exact run #390 artifact.
+- Evidence classification: BUILD VERIFIED and AUTOMATED-TEST VERIFIED for the 0.6.37 / code 72 candidate. No public release was published, no merge occurred, and PR #2 remains OPEN / DRAFT / UNMERGED (GitHub reports mergeable=false).
+- No physical-device installation or recovery test has occurred. The tablet's saved 3,847-character `CONTEXT_RESUME` result has not been changed by this repository work. After the user installs 0.6.37, recovery may restore it only when the composer is empty or already contains that exact result; an unrelated draft is rechecked and preserved. The existing positively-labelled Send and delivery-verification pipeline remains in control. Device behavior remains UNVERIFIED until a fresh diagnostics report confirms the outcome.
