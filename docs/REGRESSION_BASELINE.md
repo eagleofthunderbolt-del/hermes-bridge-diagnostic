@@ -317,3 +317,34 @@ Evidence status:
 - The current PR still needs a manual `workflow_dispatch` against its feature branch because GitHub evaluates pull-request workflow triggers from the base branch until this workflow change is merged.
 - Cleanup deletion is now behind a pure `deleteStagedApkIfSafe` gate. Added tests proving a failed delete returns false (so caller retains metadata) and ineligible files never reach the deletion callback.
 - Test suite now includes 9 focused tests. This is source/test coverage only until CI executes it.
+
+
+## Odin 0.6.26 — guarded staged-APK cleanup verification update
+
+Implementation head: `da10f7aa63a29dd2e52ed3232b40fdf80dca75de` on `fix/verified-staged-apk-cleanup-0626`.
+
+Additional testability improvement:
+- The cleanup operation now owns both the delete callback and the metadata-clear callback.
+- Metadata clearing occurs only after all eligibility checks pass and, when the APK exists, deletion returns true.
+- If the canonical APK is already missing, only stale metadata is cleared after the installed-target/path/version guards pass.
+- Tests verify failed deletion leaves metadata untouched, ineligible cleanup invokes neither callback, successful deletion precedes metadata clearing, and a missing APK skips deletion but clears stale metadata.
+
+CI evidence for this exact source head:
+- GitHub Actions workflow `Odin Android APK`, run #276 / ID `48776240303`, event `workflow_dispatch`, terminal status `completed`, conclusion `success`.
+- `:app:testDebugUnitTest`: PASS.
+- `:app:assembleDebug`: PASS.
+- Release-manifest preparation: PASS.
+- CI artifact upload: PASS; release publication skipped as intended on the feature branch.
+- Eleven focused test methods are present in `StagedApkCleanupTest`.
+
+Artifact evidence:
+- Artifact ID `16519386253`, ZIP size 888,626 bytes; local ZIP SHA-256 matches GitHub artifact digest `ec723576e9db656f95063274be83098414ba035ab5b37d7f21084bbd5a2f9634`.
+- ZIP contains `odin-0.6.26.apk`, 896,211 bytes; APK SHA-256 `54e0c4fc8122f7f5bfe7621fb59020eb99fe4df1763f91e0210fbf59ca9ce1b7`.
+- Parsed manifest confirms package `org.hermes.bridge.v2`, versionName `0.6.26`, versionCode `61`, and debuggable=true.
+- Extracted APK v2 signer certificate SHA-256 fingerprint matches the CI stable keystore fingerprint recorded by the workflow.
+
+Status:
+- Automated unit tests and build are verified for the exact source head.
+- APK artifact integrity, manifest identity, and signing-certificate identity are verified.
+- No release was published and no merge occurred.
+- Physical-device upgrade and actual staged-file cleanup behavior remain unverified. The candidate must remain unreleased until the tablet test is completed.
