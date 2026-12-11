@@ -111,6 +111,23 @@ class SendCandidateSelectorTest {
     }
 
     @Test
+    fun rejectsNearbyClickableControlWithoutPositiveSendLabelEvidence() {
+        val unrelatedNearbyControl = candidate(
+            index = 1, area = 5000L, distance = 6L, depth = 1, source = "UNKNOWN"
+        )
+        val labelledSendControl = candidate(
+            index = 2, area = 5000L, distance = 20L, depth = 1, source = "CONTENT_DESCRIPTION"
+        )
+
+        assertTrue(
+            SendCandidateSelector.select(
+                listOf(unrelatedNearbyControl, labelledSendControl)
+            )?.candidateIndex == 2
+        )
+        assertTrue(SendCandidateSelector.select(listOf(unrelatedNearbyControl)) == null)
+    }
+
+    @Test
     fun usesDeterministicEvidenceTieBreakers() {
         val deeper = candidate(1, 5000L, 6L, 2, "TEXT")
         val shallower = candidate(2, 5000L, 6L, 1, "TEXT")
