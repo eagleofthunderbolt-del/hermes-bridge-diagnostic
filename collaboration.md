@@ -132,3 +132,16 @@ Build the device-side tool layer as a small typed registry around the existing s
 ### Verification status
 - Changes are staged on `feat/device-network-tool`.
 - Pull-request CI and physical-tablet verification remain pending.
+
+
+### DEVICE_NETWORK merge and CI evidence
+- Pull request #7 (`feat/device-network-tool`) passed run #356 (`48821485811`): full unit tests and APK build succeeded; release publication was correctly skipped for the PR.
+- PR #7 was squash-merged to `main` as commit `592b3d8b38bb82eaee213dd46d603d08c752f2d5`.
+- Main-branch run #359 (`48821841302`) passed all steps: unit tests, APK build, manifest preparation, release publication, and artifact upload.
+- Artifact `odin-android-apk`, ID `16543367262`, SHA-256 `fddcb13b9d3860bdbe3b8ac336ddf85a51ac3aca8f66bce2caccef0acb530b2d`.
+- Candidate version is Odin 0.6.26 / versionCode 61.
+- Physical tablet installation and DEVICE_NETWORK runtime response are not yet verified.
+
+### Release manifest URL defect found after publication
+- Review of the generated workflow source found `apkUrl` still points to the old `hermes-bridge-diagnostic` repository name.
+- Correct the manifest URL to this repository's current name, then rebuild and republish the same version so updater clients receive the correct download location.
