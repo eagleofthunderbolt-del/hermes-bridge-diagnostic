@@ -129,3 +129,14 @@ This file is the sole location for future ODIN collaboration and work logs.
 - A documentation-only synchronization entry is being appended to this PR branch to trigger the newly enabled PR workflow.
 - Exact 0.6.33 source head before the log-only synchronization: `5f99f2da5c0daee4eeb5cc023d083ee9cb3150b1`.
 - No application source or device behavior changed in the workflow-trigger fix. CI for the exact updated PR head remains PENDING; no APK should be offered until its tests/build/artifact are verified.
+
+
+### 2026-12-11 — CI trigger and release-safety reconciliation
+
+- The PR validation run was still absent after adding a `pull_request` trigger to the base workflow. The active PR branch also needed an explicit push trigger.
+- Updated the base workflow on `main`:
+  - Commit `1041b69b9d7e57c298f15a5b72ec7181c8c35dde` adds `pull_request` validation and gates publication to push events on `main`, excluding `[skip-release]` commits.
+  - Commit `1a7b73d12821af6eb8f929ec93796e059c28c6d5` adds the active candidate branch to the push trigger.
+- Updated the PR branch workflow in commit `5bf3dca8c3b5b607b3b6715a9de8866ba2f27d46`: push validation for this branch, pull-request validation against main, `cancel-in-progress: false`, and release publication only for non-skipped pushes to main.
+- Main validation run #319 / ID `48819184071` was cancelled during the unit-test step. The test task did not report pass or failure; APK build and artifact steps were skipped. This is not a code-test failure.
+- Exact 0.6.33 candidate source remains commit `5f99f2da5c0daee4eeb5cc023d083ee9cb3150b1`; the current PR head is the workflow change above. CI for that exact head has not yet been returned. No APK is offered and no device behavior is claimed.
