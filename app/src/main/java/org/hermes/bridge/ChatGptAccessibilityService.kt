@@ -907,7 +907,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
         val tool = prefs.getString("pending_action_tool", "unknown").orEmpty()
         val now = System.currentTimeMillis()
-        prefs.edit()
+
+        // Two-phase durable transition: persist the complete archive first, then
+        // release the active slot. If archiving fails, the original action remains
+        // untouched. If slot release fails, the durable archive is retained and
+        // handoff is blocked rather than risking loss of the uncertain result.
+        val archiveCommitted = prefs.edit()
             .putString("uncertain_archive_id", id)
             .putString("uncertain_archive_tool", tool)
             .putString("uncertain_archive_result", result)
@@ -917,6 +922,14 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .putLong("uncertain_archive_detected_time",
                 prefs.getLong("pending_action_detected_time", 0L))
             .putLong("uncertain_archive_time", now)
+            .commit()
+        if (!archiveCommitted) {
+            recordEvent(now, "ACTION_UNCERTAIN_ARCHIVE_PERSIST_FAILED",
+                CHATGPT_PACKAGE, "id=" + id + " active_slot_preserved=true handoff_blocked=true")
+            return false
+        }
+
+        val slotReleased = prefs.edit()
             .remove("pending_action_id")
             .remove("pending_action_result")
             .remove("pending_action_tool")
@@ -927,7 +940,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .remove("pending_action_retry_count")
             .remove("pending_action_last_attempt")
             .remove("pending_action_detected_time")
-            .apply()
+            .commit()
+        if (!slotReleased) {
+            recordEvent(now, "ACTION_UNCERTAIN_SLOT_RELEASE_FAILED",
+                CHATGPT_PACKAGE, "id=" + id + " archive_persisted=true handoff_blocked=true delivery_still_uncertain=true")
+            return false
+        }
 
         pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
         pendingVerificationRunnable = null

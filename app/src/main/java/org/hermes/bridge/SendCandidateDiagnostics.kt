@@ -61,7 +61,8 @@ internal object SendCandidateSelector {
     fun select(candidates: List<SendCandidateSelectionMetrics>): SendCandidateSelectionMetrics? =
         candidates.asSequence()
             .filter { candidate ->
-                candidate.targetAreaPx > 0L &&
+                candidate.targetHasSendLabel &&
+                    candidate.targetAreaPx > 0L &&
                     candidate.composerAreaPx > 0L &&
                     candidate.targetAreaPx <= candidate.composerAreaPx / 2L &&
                     candidate.composerMaxDimensionPx > 0 &&

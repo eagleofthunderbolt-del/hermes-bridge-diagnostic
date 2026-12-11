@@ -72,7 +72,8 @@ class SendCandidateSelectorTest {
         area: Long,
         distance: Long,
         depth: Int,
-        source: String
+        source: String,
+        targetHasSendLabel: Boolean = true
     ) = SendCandidateSelectionMetrics(
         candidateIndex = index,
         targetAreaPx = area,
@@ -81,14 +82,14 @@ class SendCandidateSelectorTest {
         composerMaxDimensionPx = 876,
         ancestorDepth = depth,
         sourceMatch = source,
-        targetHasSendLabel = false
+        targetHasSendLabel = targetHasSendLabel
     )
 
     @Test
     fun selectsCompactComposerAdjacentSendCandidateOverBroadEarlierAncestor() {
         val broadEarlierCandidate = candidate(
             index = 1, area = 899L * 312L, distance = 1120L,
-            depth = 3, source = "TEXT"
+            depth = 3, source = "TEXT", targetHasSendLabel = false
         )
         val compactSendCandidate = candidate(
             index = 2, area = 72L * 72L, distance = 6L,
@@ -113,7 +114,8 @@ class SendCandidateSelectorTest {
     @Test
     fun rejectsNearbyClickableControlWithoutPositiveSendLabelEvidence() {
         val unrelatedNearbyControl = candidate(
-            index = 1, area = 5000L, distance = 6L, depth = 1, source = "UNKNOWN"
+            index = 1, area = 5000L, distance = 6L, depth = 1, source = "UNKNOWN",
+            targetHasSendLabel = false
         )
         val labelledSendControl = candidate(
             index = 2, area = 5000L, distance = 20L, depth = 1, source = "CONTENT_DESCRIPTION"
@@ -125,6 +127,16 @@ class SendCandidateSelectorTest {
             )?.candidateIndex == 2
         )
         assertTrue(SendCandidateSelector.select(listOf(unrelatedNearbyControl)) == null)
+    }
+
+
+    @Test
+    fun rejectsGenericClickableAncestorWhenOnlyDescendantHasSendLabel() {
+        val genericAncestor = candidate(
+            index = 1, area = 5000L, distance = 6L, depth = 1,
+            source = "CONTENT_DESCRIPTION", targetHasSendLabel = false
+        )
+        assertTrue(SendCandidateSelector.select(listOf(genericAncestor)) == null)
     }
 
     @Test

@@ -2751,3 +2751,14 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Updater status is `Last update verified` / `POST_UPDATE_VERIFIED`, but no staged APK is present. This is separate from the pending-action issue.
 - No source code, device state, pending action, archive, updater state, release, or PR state was changed in this review. No new build was started because the supplied evidence does not establish a 0.6.40 defect and does not justify a source change.
 - Next evidence required: after a genuine context-limit event occurs while 0.6.40 is running, provide fresh diagnostics. Verify that the exact uncertain action is shown as quarantined (same ID/tool, 3,847 saved-result characters, retry disabled, delivery still UNCERTAIN), that the active slot is released, and that the new continuation follows the normal send-verification path. Do not manually resend the old result.
+
+
+### 2026-12-11 — Harden Send-target validation and uncertain-action archive durability
+
+- Re-read Mempipe `Odin/MODE_OVERRIDE.md`, resource_version 5550: SUPERVISED. Re-fetched the current branch head and the latest root `COLLABORATION.md` before editing; this remains the sole ODIN work log.
+- Confirmed a Send-target selection defect in current source: a node carrying a Send/Submit label could resolve to a clickable ancestor that did not itself carry Send/Submit evidence. The selector ranked `targetHasSendLabel` but did not require it, so a generic ancestor could still be selected.
+- Changed `SendCandidateSelector` to reject every candidate whose resolved clickable target lacks its own positive Send/Submit label or matching resource-ID evidence. Added a regression test for a labelled descendant with an unlabelled generic clickable ancestor; updated selector fixtures to distinguish source-label evidence from target-label evidence.
+- Confirmed a durability gap in uncertain-action quarantine: archive fields and active-slot removal were written together with asynchronous `SharedPreferences.apply()`, and the navigation path could proceed before the archive was durably committed.
+- Changed quarantine to a two-phase synchronous commit: first persist the full uncertain archive; only after that succeeds, commit active-slot release. Archive-commit failure preserves the active slot and blocks handoff. Slot-release failure retains the already-committed archive and blocks handoff. The archived action remains UNCERTAIN and is never replayed.
+- Bumped candidate app version to Odin 0.6.41 / versionCode 76. No build or device test has run yet at this log entry; CI and physical-device behavior remain UNVERIFIED pending the workflow and tablet evidence.
+- No automatic retry, gesture tap, TTL deletion, draft overwrite, or uncertain-result resend was introduced.
