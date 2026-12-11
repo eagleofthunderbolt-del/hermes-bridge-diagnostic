@@ -272,6 +272,60 @@ object UpdateManager {
             prefs.getLong("updater_staged_version_code", -1L) > installedVersionCode(context)
     }
 
+    /**
+     * Reports only Odin's canonical app-private staged APK. This method never
+     * downloads, deletes, installs, or reads a path supplied by preferences.
+     */
+    fun stagedUpdateDiagnostics(context: Context): String {
+        val appContext = context.applicationContext
+        val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val staged = File(appContext.filesDir, APK_FILE)
+        val recordedPath = prefs.getString("updater_staged_apk_path", null)
+        val exists = staged.isFile
+
+        var actualHash: String? = null
+        var checksumError: String? = null
+        var apkPackage: String? = null
+        var apkVersionName: String? = null
+        var apkVersionCode: Long? = null
+        var metadataError: String? = null
+
+        if (exists) {
+            try {
+                actualHash = sha256(staged)
+            } catch (error: Exception) {
+                checksumError = error.javaClass.simpleName
+            }
+            try {
+                val archive = packageInfoFromArchive(appContext, staged)
+                apkPackage = archive.packageName
+                apkVersionName = archive.versionName
+                apkVersionCode = packageVersionCode(archive)
+            } catch (error: Exception) {
+                metadataError = error.javaClass.simpleName
+            }
+        }
+
+        return StagedUpdateDiagnostics.format(
+            StagedUpdateSnapshot(
+                recordedPathMatchesExpected = recordedPath?.takeIf { it.isNotBlank() }
+                    ?.let { it == staged.absolutePath },
+                fileExists = exists,
+                fileSizeBytes = if (exists) staged.length() else null,
+                storedVersionCode = prefs.getLong("updater_staged_version_code", -1L)
+                    .takeIf { it > 0L },
+                storedVersionName = prefs.getString("updater_staged_version_name", null),
+                storedSha256 = prefs.getString("updater_staged_sha256", null),
+                actualSha256 = actualHash,
+                apkPackageName = apkPackage,
+                apkVersionName = apkVersionName,
+                apkVersionCode = apkVersionCode,
+                checksumError = checksumError,
+                metadataError = metadataError
+            )
+        )
+    }
+
     private fun readHttpsText(address: String): String {
         val connection = openHttps(address)
         try {

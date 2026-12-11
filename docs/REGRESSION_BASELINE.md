@@ -215,3 +215,28 @@ Change:
 
 Device verification remains pending. This entry records the intended scoped
 change and user confirmation, not a completed build or a successful resend.
+
+
+## Odin 0.6.24 candidate — read-only staged updater APK diagnostics
+
+Observed issue:
+- Odin 0.6.23 diagnostics displayed an old 0.6.20 “downloaded and ready to install” status while the updater phase was POST_UPDATE_VERIFIED.
+- Source inspection showed status text and phase are separate preferences; post-update recovery updates the phase but leaves the earlier status message unchanged.
+- Device evidence did not establish whether the staged APK still existed or what package/version/checksum it contained.
+
+Change:
+- Add a read-only staged-update snapshot to MainActivity's diagnostic summary/copied logs and the DIAGNOSTICS action response.
+- Report whether the recorded staged path matches Odin's canonical app-private `files/odin-update.apk`, whether that expected file exists, its size, recorded target version/name, stored SHA-256, freshly calculated SHA-256, checksum comparison, and APK archive package/version metadata.
+- Inspect only the canonical app-private APK path. Never follow an arbitrary path from preferences.
+- If the file is absent or inspection fails, report NOT_CHECKED/UNKNOWN and the exception class rather than guessing.
+- The diagnostic path performs no network access and does not download, delete, install, or mutate updater preferences/files.
+- Keep updater status and phase visible as separate values.
+
+Tests:
+- Add pure formatting tests for missing staged APK, matching checksum and metadata, checksum mismatch/metadata inspection failure, and invalid/missing hashes.
+- CI runs the full Android unit-test task and APK build. Build success does not prove the staged APK state on the physical tablet.
+
+Regression risks and scope:
+- Additional SHA-256 file reading and PackageManager archive inspection occur when MainActivity diagnostics refresh or a DIAGNOSTICS action is built.
+- No updater install/check/recovery logic, action allowlist, pending-action handling, composer/send pipeline, heartbeat, or monitoring lifecycle is changed.
+- Physical-device verification remains required to establish the actual staged APK state.

@@ -284,6 +284,7 @@ class MainActivity : Activity() {
             appendLine("Retention: routine logs 7 days; important failures 30 days; hard budget 1 MB")
             appendLine("Updater status: " + prefs.getString("updater_status", "No update request yet"))
             appendLine("Updater phase: " + prefs.getString("updater_phase", "IDLE"))
+            appendLine(UpdateManager.stagedUpdateDiagnostics(this@MainActivity))
             appendLine("Heartbeat: " + if (prefs.getBoolean("heartbeat_enabled", false)) "ENABLED" else "DISABLED")
             val pendingId = prefs.getString("pending_action_id", null)
             appendLine("Pending action ID: " + (pendingId ?: "none"))

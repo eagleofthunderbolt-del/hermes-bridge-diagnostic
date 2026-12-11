@@ -647,6 +647,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val report = buildString {
             append(installedOdinVersionLabel(this@ChatGptAccessibilityService)).append(" diagnostics\n")
             append("Snapshot note: this report is assembled before its own message is delivered; its own delivery events appear in the next report.\n")
+            append(UpdateManager.stagedUpdateDiagnostics(this@ChatGptAccessibilityService)).append('\n')
+            append("Updater status: ").append(prefs.getString("updater_status", "No update request yet")).append('\n')
+            append("Updater phase: ").append(prefs.getString("updater_phase", "IDLE")).append('\n')
             append("Heartbeat enabled: ").append(prefs.getBoolean("heartbeat_enabled", false)).append('\n')
             append("Heartbeat due: ").append(prefs.getBoolean("heartbeat_due", false)).append('\n')
             append("Heartbeat last verified: ").append(
