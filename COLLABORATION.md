@@ -2362,3 +2362,12 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Effective rule remains: this `COLLABORATION.md` is the sole future ODIN work-log destination. Historical content is preserved, not treated as current configuration where later instructions supersede it.
 - No application source, build, APK, device state, PR merge, or release was changed by this consolidation.
 - Evidence: EXTERNAL MEMORY READ; LEGACY SOURCES ARCHIVED; FINAL REPOSITORY FILE FETCH-VERIFIED; SOURCE FILES UNCHANGED.
+
+
+## 2026-12-11 — FOLLOW-UP READ-ONLY DEVICE DIAGNOSTICS REQUEST PREPARED
+
+- User said “Do” after the consolidated history identified a second read-only DIAGNOSTICS request as the next justified test.
+- Re-read current mode override: SUPERVISED. Re-read the tails of the external project-memory and programmer-collaboration files and the current repository collaboration log before acting.
+- Current physical evidence remains the successful result `odin-test-20261211-01` on Odin 0.6.34. This follow-up is intended to let the next snapshot include the previous diagnostic action in action history, given the documented snapshot-before-delivery behavior.
+- Prepared one read-only action only: `DIAGNOSTICS` with bounded ID `odin-test-20261211-02`. No source edits, build, install, updater action, setting change, or other tablet operation is authorized or performed.
+- Status: REQUEST PREPARED; DEVICE EXECUTION AND RESULT RETURN PENDING USER-SIDE DELIVERY. Do not mark the test passed until the matching `ODIN_RESULT` is received.
