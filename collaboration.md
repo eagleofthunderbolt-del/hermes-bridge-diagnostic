@@ -43,3 +43,10 @@ Build the device-side tool layer as a small typed registry around the existing s
 ### Verification
 - CI is configured to run `:app:testDebugUnitTest` and `:app:assembleDebug` on push to `main`.
 - CI result and physical-device behavior are not yet verified.
+
+
+### Commit and CI follow-up
+- Registry: `9df70c8`; dispatcher: `2ec819b`; shared marker allowlist: `f23076d`; tests: `6624b11`.
+- Corrected Kotlin interpolation in the registry, marker parser, and tests: final source/test commit `2204321`.
+- GitHub Actions run #310 (`48817638814`) checked out the final commit and reached unit-test execution, but the job was cancelled by the runner before the test task completed. A retry was also cancelled during Gradle setup. This is neither a pass nor a code-test failure.
+- No APK artifact was produced by this run. Physical-device verification remains outstanding.
