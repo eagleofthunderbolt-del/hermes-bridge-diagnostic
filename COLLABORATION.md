@@ -99,3 +99,23 @@ This file is the sole location for future ODIN collaboration and work logs.
 - The commit was applied to the branch with a compare-and-swap ref update. GitHub Actions has not yet exposed a workflow run for this exact commit through the commit-run query; the workflow is configured for push-to-main and pull requests targeting main.
 - A follow-up collaboration-log commit is being created through the repository Contents API to ensure the open PR receives a normal synchronization event and the exact code is tested.
 - Evidence remains source-reviewed only until the workflow reaches a terminal state. Physical notification-listener behavior remains UNVERIFIED.
+
+
+### 2026-12-11 — ODIN APP BRANDING AND MAIN UI REFRESH — ChatGPT / Implementer — SOURCE COMMITTED / CI PENDING
+
+- User request: diagnose Odin, put the logo on the app, and improve the UI; follow-up authorization: “Do”.
+- External-memory check completed before repository work: read `Odin/PROJECT_MEMORY.md` and `Odin/PROGRAMMER_COLLABORATION.md`. The repository's root `COLLABORATION.md` confirms it is the sole logging destination; this entry is recorded here.
+- Repository reconciliation: canonical Android bridge is `eagleofthunderbolt-del/oden-bridge-diagnostic`. Default `main` was observed with stale Gradle identity 0.6.25 / versionCode 60, while the active PR #2 branch held the current candidate. The UI was therefore applied to the active PR branch, not stale `main`.
+- Initial exploratory branch `ui/odin-brand-and-diagnostics` was created from an older 0.6.31 commit and is NOT the integration target. The same UI changes were ported onto the then-current PR branch head `0b8ccca53cca18c60bb62f513d73677ee8aef7e3`.
+- UI commits:
+  - `f93f3bfa96c5419dc4e00ec51b5d2d2ca92bc902`: add ODIN vector logo, assign Android app icon, redesign the branded header, status panel, diagnostics cards, spacing, typography, and light/dark palette; add Notification Access settings shortcut and expose its permission state plus privacy-minimized signal timestamps.
+  - `8de2418f0870fc333a1c0b70be79b44c79d9ab58`: make Clear Logs a full-width control.
+- Diff inspection at the UI commit: three files changed — `MainActivity.kt`, `AndroidManifest.xml`, and new `app/src/main/res/drawable/odin_app_icon.xml`. Notification status reuses the existing `ChatGptNotificationListener.isAccessEnabled()` helper. No action parser, security engine, monitoring, heartbeat, updater, draft-preservation, or send logic was changed.
+- Current integration state: the active PR branch subsequently advanced beyond the UI commit with concurrent typed-action-registry and notification-diagnostics work. At the latest inspected checkpoint it is `56df4ac697fa79ffab4844acbc6d2b62323095cd`, Odin 0.6.33 / versionCode 68. Compare confirms the UI commits are ancestors of this head; no UI-file conflict was observed. PR #2 remains OPEN, DRAFT, UNMERGED.
+- CI evidence:
+  - PR run #48817987793 for UI commit `8de2418...` was cancelled before unit tests completed, so it proves neither tests nor build.
+  - A separate run on the exploratory UI branch `c9077539...` failed at `OdinToolRegistryTest.rejectsUnknownToolsAndMalformedIdentifiers`; the UI source compiled, but this is not a valid test/build pass for the active 0.6.33 PR head.
+  - No workflow run has yet been observed for current active PR head `56df4ac...`. The exact current candidate therefore remains AUTOMATED TESTS UNVERIFIED / BUILD UNVERIFIED.
+- No APK was offered or installed; no release was published; no physical tablet test was performed. Launcher rendering, themes, Notification Access navigation, and permission-state refresh remain PHYSICAL-DEVICE UNVERIFIED.
+- Independent reviewer: no separate reviewer response is available in this turn; do not claim dual review.
+- Next justified step: run the complete unit-test and APK-build workflow for the exact current PR head, resolve any test failure before offering an APK, then verify artifact identity/hash. After installation, check the logo, both themes, diagnostic-card scrolling, and Notification Access shortcut/state refresh on the tablet.
