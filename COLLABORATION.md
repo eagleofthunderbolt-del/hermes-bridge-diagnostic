@@ -294,3 +294,17 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Do NOT instruct the user to uninstall either app, clear app data, rename packages, or migrate state until both identities and their data/service roles are established. Preserve both installations and their local data during investigation.
 - No code, manifest, applicationId, version, or device state was changed in response to this report. No assumption is made that the two entries are duplicate builds; they may be distinct apps or differently named builds.
 - Evidence: TWO VISIBLE APP ENTRIES USER-REPORTED; PACKAGE/BUILD MAPPING UNVERIFIED. Next step: request/obtain the Android App info package name and version for each entry, then trace each to its source repository and decide whether naming/packaging should be consolidated.
+
+
+
+### 2026-12-11 — Collaboration-log reconciliation and duplicate-app investigation handoff
+
+- User instruction: “Add logs to external memory in collaboration”. Re-read the current branch's `COLLABORATION.md` before making this update, following the sole-log operating rule.
+- Current PR metadata rechecked: PR #2, `ODIN 0.6.34: typed tools and ChatGPT health diagnostics`, remains OPEN, DRAFT, and UNMERGED; base `main`; head branch `fix/verified-staged-apk-cleanup-0626`; current head commit `61d41a28c38ace8b86e8c44dc5dfae65861d6360`. GitHub reports mergeable=false at this check. No merge or release action was taken.
+- GitHub Actions lookup for exact head `61d41a28c38ace8b86e8c44dc5dfae65861d6360` returned run #366 / ID `48823620218`, terminal conclusion SUCCESS. This lookup establishes the run's overall conclusion only; individual job/step details were not retrieved in this task. Earlier detailed verification remains run #358 / ID `48821755857` as recorded above.
+- Reconfirmed the most recent user-device issue already recorded in this file: two visible Android entries named “ODIN” and “Odin”. Their package IDs, versions, signing identities, installer/source, and functional roles remain UNVERIFIED. The repository candidate is `org.hermes.bridge.v2`, version 0.6.34 / versionCode 69, but there is no evidence yet mapping that candidate to either visible entry.
+- Safety decision unchanged: preserve both installed apps and their data. Do not uninstall, clear data, rename package IDs, or migrate state until each app's Android App info package name/version and source are identified.
+- Notification monitor evidence remains as previously logged: Android notification access and listener CONNECTED were reported by device diagnostics, but ChatGPT notification receipt, explicit-error classification, and local alert delivery have not yet been demonstrated.
+- No application source, manifest, version, APK, device state, or release was changed in this task. This update records a repository/CI status reconciliation only.
+- Evidence: EXTERNAL MEMORY READ; PR STATUS RECHECKED; EXACT-HEAD WORKFLOW OVERALL SUCCESS; DEVICE IDENTITY AND END-TO-END NOTIFICATION PATH STILL UNVERIFIED.
+- Next justified step: obtain the Android App info package name and version for each of the two visible app entries, then map each installation to its build/repository before considering any cleanup. Continue to request fresh diagnostics for natural ChatGPT notification receipt; do not infer runtime behavior from CI.
