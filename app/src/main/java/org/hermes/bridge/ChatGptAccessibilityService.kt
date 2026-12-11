@@ -131,6 +131,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 scheduleOdinShoutCheck((OdinShoutPolicy.INACTIVITY_TIMEOUT_MS - elapsed).coerceAtLeast(0L))
             }
             recoverPendingDraft(350L)
+            recoverBlockedPendingDraft()
             if (prefs.getBoolean("heartbeat_enabled", false)) scheduleHeartbeatCheck()
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                 schedulePendingSend(350L)
@@ -1610,6 +1611,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 continuationDraft.filterNot { it.isWhitespace() }) {
                 prefs.edit()
                     .putString("pending_action_stage", "DRAFT_SET")
+                    .remove("pending_action_verification_state")
+                    .putInt("pending_action_retry_count", 0)
+                    .remove("pending_action_submit_time")
+                    .remove("pending_action_last_attempt")
                     .putBoolean("context_handoff_pending", false)
                     .putBoolean("context_handoff_action_clicked", false)
                     .putBoolean("context_continue_clicked", false)
@@ -1643,6 +1648,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
         if (inserted) {
             prefs.edit()
                 .putString("pending_action_stage", "DRAFT_SET")
+                .remove("pending_action_verification_state")
+                .putInt("pending_action_retry_count", 0)
+                .remove("pending_action_submit_time")
+                .remove("pending_action_last_attempt")
                 .putBoolean("context_handoff_pending", false)
                 .putBoolean("context_handoff_action_clicked", false)
                 .putBoolean("context_continue_clicked", false)
@@ -1703,7 +1712,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
     // Resume only after the composer becomes empty or already contains this exact result.
     private fun recoverBlockedPendingDraft() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        if (prefs.getString("pending_action_stage", "") != "BLOCKED_USER_DRAFT") return
+        val stage = prefs.getString("pending_action_stage", "")
+        val verification = prefs.getString("pending_action_verification_state", "")
+        val submitTime = prefs.getLong("pending_action_submit_time", 0L)
+        if (!PendingActionRecoveryPolicy.canRecoverBlockedDraft(stage, verification, submitTime)) return
         val id = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
         val root = findChatGptRoot() ?: return
@@ -1716,7 +1728,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val compactDraft = draft.filterNot { it.isWhitespace() }
         val compactResult = result.filterNot { it.isWhitespace() }
         if (compactDraft == compactResult) {
-            prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+            prefs.edit()
+                .putString("pending_action_stage", "DRAFT_SET")
+                .remove("pending_action_verification_state")
+                .putInt("pending_action_retry_count", 0)
+                .remove("pending_action_submit_time")
+                .remove("pending_action_last_attempt")
+                .apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERED", CHATGPT_PACKAGE,
+                "id=" + id + " result_matches_composer=true blocked_state_cleared=true")
             schedulePendingSend(350L)
         } else if (draft.isBlank()) {
             val freshRoot = findChatGptRoot() ?: return
@@ -1725,24 +1745,62 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 return
             }
             val freshComposer = findNode(freshRoot) { it.isEditable } ?: return
-            val args = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
+            val freshDraft = freshComposer.text?.toString().orEmpty()
+            val freshCompactDraft = freshDraft.filterNot { it.isWhitespace() }
+            if (freshDraft.isNotBlank() && freshCompactDraft != compactResult) {
+                freshComposer.recycle()
+                prefs.edit()
+                    .putString("pending_action_stage", "BLOCKED_USER_DRAFT")
+                    .putString("pending_action_verification_state", "BLOCKED_BY_USER_DRAFT")
+                    .apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_RECOVERY_BLOCKED", CHATGPT_PACKAGE,
+                    "id=" + id + " reason=USER_DRAFT_CHANGED_DURING_RECOVERY pending_result_preserved=true")
+                return
             }
-            val inserted = try { freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }
-                finally { freshComposer.recycle() }
+            val inserted = try {
+                if (freshDraft.isBlank()) {
+                    val args = Bundle().apply {
+                        putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, result)
+                    }
+                    freshComposer.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                } else {
+                    true
+                }
+            } finally {
+                freshComposer.recycle()
+            }
             if (inserted) {
-                prefs.edit().putString("pending_action_stage", "DRAFT_SET").apply()
+                prefs.edit()
+                    .putString("pending_action_stage", "DRAFT_SET")
+                    .remove("pending_action_verification_state")
+                    .putInt("pending_action_retry_count", 0)
+                    .remove("pending_action_submit_time")
+                    .remove("pending_action_last_attempt")
+                    .apply()
                 recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERED", CHATGPT_PACKAGE,
                     "id=" + id + " reason=COMPOSER_BECAME_EMPTY saved_result_restored=true")
                 schedulePendingSend(350L)
+            } else {
+                recordEvent(System.currentTimeMillis(), "ACTION_DRAFT_RECOVERY_WAITING", CHATGPT_PACKAGE,
+                    "id=" + id + " reason=SET_TEXT_FAILED pending_result_preserved=true")
             }
+        } else if (stage == "DRAFT_SET") {
+            prefs.edit()
+                .putString("pending_action_stage", "BLOCKED_USER_DRAFT")
+                .putString("pending_action_verification_state", "BLOCKED_BY_USER_DRAFT")
+                .apply()
+            recordEvent(System.currentTimeMillis(), "ACTION_RECOVERY_BLOCKED", CHATGPT_PACKAGE,
+                "id=" + id + " reason=USER_DRAFT_PRESERVED pending_result_preserved=true")
         }
     }
 
     private fun deferPendingSend(id: String, reason: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (prefs.getString("pending_action_id", null) != id ||
-            prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
+            !PendingActionRecoveryPolicy.canScheduleSend(
+                prefs.getString("pending_action_stage", "DRAFT_SET"),
+                prefs.getString("pending_action_verification_state", "")
+            )) return
         val attempts = (prefs.getInt("pending_action_retry_count", 0) + 1).coerceAtMost(10)
         prefs.edit().putInt("pending_action_retry_count", attempts).apply()
         // Back off from 2s to at most 30s. Accessibility events can wake the
@@ -1760,7 +1818,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val id = prefs.getString("pending_action_id", null) ?: return
         val result = prefs.getString("pending_action_result", null) ?: return
         val stage = prefs.getString("pending_action_stage", "DRAFT_SET")
-        if (stage != "DRAFT_SET") return
+        val verification = prefs.getString("pending_action_verification_state", "")
+        if (!PendingActionRecoveryPolicy.canScheduleSend(stage, verification)) return
         if (prefs.getString("pending_action_tool", "") == "HEARTBEAT" &&
             !prefs.getBoolean("heartbeat_enabled", false)) return
 
@@ -1971,7 +2030,10 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private fun attemptPendingSend(id: String, result: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         if (prefs.getString("pending_action_id", null) != id ||
-            prefs.getString("pending_action_stage", "DRAFT_SET") != "DRAFT_SET") return
+            !PendingActionRecoveryPolicy.canScheduleSend(
+                prefs.getString("pending_action_stage", "DRAFT_SET"),
+                prefs.getString("pending_action_verification_state", "")
+            )) return
         if (prefs.getString("pending_action_tool", "") == "HEARTBEAT" &&
             !prefs.getBoolean("heartbeat_enabled", false)) {
             recordEvent(System.currentTimeMillis(), "HEARTBEAT_SEND_BLOCKED", CHATGPT_PACKAGE,
