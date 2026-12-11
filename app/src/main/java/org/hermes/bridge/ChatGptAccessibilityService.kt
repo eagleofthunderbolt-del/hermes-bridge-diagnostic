@@ -519,14 +519,39 @@ class ChatGptAccessibilityService : AccessibilityService() {
             resultRoot?.recycle()
         }
         // ChatGPT may split one rendered message across multiple accessibility nodes.
-        // Match the exact saved payload across visible, non-composer fragments.
+        // Match only a bounded adjacent window of visible, non-composer fragments.
         val exactResultVisible = containsNormalizedResultAcrossFragments(visibleResultFragments, result)
+        val tool = prefs.getString("pending_action_tool", "DEVICE_TIME") ?: "DEVICE_TIME"
+        val verificationState = prefs.getString("pending_action_verification_state", "") ?: ""
+        if (shouldRunReadOnlyDiagnosticsDeliveryRecovery(
+                tool, stage, verificationState, result
+            )
+        ) {
+            if (composerText.isBlank() && exactResultVisible) {
+                val verifiedAt = System.currentTimeMillis()
+                rememberProcessedAction(requestId)
+                clearPendingAction()
+                recordEvent(verifiedAt, "ACTION_DIAGNOSTICS_DELIVERY_RECOVERED", CHATGPT_PACKAGE,
+                    "id=" + requestId +
+                        " composer_empty=true exact_result_visible=true pending_cleared=true resend=false")
+                return
+            }
+            if (!prefs.getBoolean("pending_action_diagnostics_recovery_checked", false)) {
+                prefs.edit().putBoolean("pending_action_diagnostics_recovery_checked", true).apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_DIAGNOSTICS_DELIVERY_RECOVERY_CHECK",
+                    CHATGPT_PACKAGE, "id=" + requestId +
+                        " exact_result_visible=" + exactResultVisible +
+                        " composer_empty=" + composerText.isBlank() +
+                        " pending_preserved=true resend=false")
+            }
+            // Absence or ambiguity is not proof of non-delivery. Never replay this result.
+            return
+        }
 
         if (composerText.isBlank() && exactResultVisible) {
             val verifiedAt = System.currentTimeMillis()
             val detectedAt = prefs.getLong("pending_action_detected_time", 0L)
             val latency = if (detectedAt > 0L) verifiedAt - detectedAt else -1L
-            val tool = prefs.getString("pending_action_tool", "DEVICE_TIME") ?: "DEVICE_TIME"
             rememberProcessedAction(requestId)
             clearPendingAction()
             recordEvent(verifiedAt, "ACTION_SEND_VERIFIED", CHATGPT_PACKAGE,
@@ -1668,6 +1693,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         edit.remove("pending_action_id").remove("pending_action_result")
             .remove("pending_action_tool").remove("pending_action_stage").remove("pending_action_submit_time")
+            .remove("pending_action_diagnostics_recovery_checked")
             .remove("pending_action_verification_state").remove("pending_action_retry_count")
             .remove("pending_action_last_attempt")
             .remove("pending_action_detected_time")

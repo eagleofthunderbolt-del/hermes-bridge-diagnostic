@@ -1,5 +1,8 @@
 package org.hermes.bridge
 
+private const val MAX_RESULT_VERIFICATION_FRAGMENTS = 128
+private const val MAX_RESULT_VERIFICATION_CHARS = 32_768
+
 internal enum class PendingRecoveryDraftState {
     INSERT,
     ALREADY_PRESENT,
@@ -30,18 +33,45 @@ internal fun classifyPendingRecoveryDraft(
 }
 
 /**
- * ChatGPT may expose one rendered message as several accessibility text fragments.
- * Normalize whitespace and join only visible, non-composer fragments before matching
- * the exact saved payload. The unique action ID inside the payload prevents loose matches.
+ * Only this exact uncertain state may use the read-only DIAGNOSTICS delivery check.
+ * It never authorizes composer edits or another send attempt.
+ */
+internal fun shouldRunReadOnlyDiagnosticsDeliveryRecovery(
+    tool: String?,
+    stage: String?,
+    verificationState: String?,
+    savedResult: String?
+): Boolean = tool == "DIAGNOSTICS" &&
+    stage == "SEND_ATTEMPTED" &&
+    verificationState == "UNCERTAIN" &&
+    !savedResult.isNullOrBlank()
+
+/**
+ * Search bounded adjacent visible fragments. Oversized trees fail closed rather than
+ * joining unrelated distant conversation text into a possible false match.
  */
 internal fun containsNormalizedResultAcrossFragments(
     fragments: Iterable<String>,
     savedResult: String
 ): Boolean {
     val expected = savedResult.filterNot { it.isWhitespace() }
-    if (expected.isBlank()) return false
-    val visibleText = fragments.joinToString(separator = "") { fragment ->
-        fragment.filterNot { it.isWhitespace() }
+    if (expected.isBlank() || expected.length > MAX_RESULT_VERIFICATION_CHARS) return false
+
+    val visibleFragments = fragments.take(MAX_RESULT_VERIFICATION_FRAGMENTS + 1)
+        .map { it.filterNot { char -> char.isWhitespace() } }
+    if (visibleFragments.size > MAX_RESULT_VERIFICATION_FRAGMENTS) return false
+
+    for (start in visibleFragments.indices) {
+        val candidate = StringBuilder()
+        for (index in start until minOf(
+            visibleFragments.size,
+            start + MAX_RESULT_VERIFICATION_FRAGMENTS
+        )) {
+            val fragment = visibleFragments[index]
+            if (candidate.length + fragment.length > MAX_RESULT_VERIFICATION_CHARS) break
+            candidate.append(fragment)
+            if (candidate.contains(expected)) return true
+        }
     }
-    return visibleText.contains(expected)
+    return false
 }

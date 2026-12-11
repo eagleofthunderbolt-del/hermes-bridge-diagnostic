@@ -1,8 +1,8 @@
 # Odin regression baseline
 
 Last updated: 2026-12-11
-Baseline release under investigation: Odin 0.6.20 (versionCode 55)
-Next candidate: Odin 0.6.21 (versionCode 56)
+Baseline release under investigation: Odin 0.6.21 (versionCode 56)
+Next candidate: Odin 0.6.22 (versionCode 57)
 
 ## Why this record exists
 
@@ -154,3 +154,38 @@ When a previously fixed issue returns:
 6. Run tests and build; wait for the exact workflow run to finish.
 7. Record APK/release metadata and physical-device outcome separately.
 8. If the physical test is unavailable or fails, keep the issue marked unresolved.
+
+
+## Odin 0.6.22 candidate — read-only uncertain DIAGNOSTICS verification
+
+Observed issue on installed 0.6.21: pending action `post-recovery-check-062`
+remained at `SEND_ATTEMPTED` / `UNCERTAIN` with a durable 6,856-character
+result. A physical-device guard probe confirmed that the existing
+`CONFIRM_NOT_SENT` route correctly rejects DIAGNOSTICS because it is limited
+to DEVICE_TIME. The original result's delivery state remained unknown.
+
+Candidate change:
+- Add a dedicated read-only verification branch only for a pending
+  DIAGNOSTICS action at SEND_ATTEMPTED / UNCERTAIN with a non-empty saved result.
+- Re-check the visible ChatGPT accessibility tree on accessibility events.
+  Only visible, non-editable text fragments are considered; composer text is
+  excluded.
+- Search bounded adjacent fragments (maximum 128 fragments and 32,768
+  normalized characters). Oversized accessibility trees fail closed.
+- Clear the pending lock only when the composer is empty and the exact saved
+  result is positively visible. Record ACTION_DIAGNOSTICS_DELIVERY_RECOVERED.
+- If the result is absent or the composer is occupied, leave the pending record
+  untouched, record at most one initial unresolved check, and never resend.
+- Remove the one-time check flag only when the pending action is cleared.
+- No changes to heartbeat, action allowlisting, composer insertion, send
+  controls, update flow, or other pending-action recovery.
+
+Automated tests added:
+- `readOnlyDiagnosticsRecoveryRequiresExactUncertainPendingAction`
+- `deliveryVerificationFailsClosedWhenAccessibilityFragmentCountExceedsBound`
+- `deliveryVerificationFailsClosedWhenSavedPayloadExceedsBound`
+- Existing split-fragment delivery verification and draft-preservation tests remain.
+
+Physical-device verification is still required. This candidate does not prove
+the old result is currently visible or that the full request/response lifecycle
+works on the Samsung tablet.

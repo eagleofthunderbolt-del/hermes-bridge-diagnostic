@@ -7,6 +7,25 @@ import org.junit.Test
 
 class PendingActionRecoveryTest {
     @Test
+    fun readOnlyDiagnosticsRecoveryRequiresExactUncertainPendingAction() {
+        assertTrue(shouldRunReadOnlyDiagnosticsDeliveryRecovery(
+            "DIAGNOSTICS", "SEND_ATTEMPTED", "UNCERTAIN", "saved result"
+        ))
+        assertFalse(shouldRunReadOnlyDiagnosticsDeliveryRecovery(
+            "DEVICE_TIME", "SEND_ATTEMPTED", "UNCERTAIN", "saved result"
+        ))
+        assertFalse(shouldRunReadOnlyDiagnosticsDeliveryRecovery(
+            "DIAGNOSTICS", "DRAFT_SET", "UNCERTAIN", "saved result"
+        ))
+        assertFalse(shouldRunReadOnlyDiagnosticsDeliveryRecovery(
+            "DIAGNOSTICS", "SEND_ATTEMPTED", "SENT", "saved result"
+        ))
+        assertFalse(shouldRunReadOnlyDiagnosticsDeliveryRecovery(
+            "DIAGNOSTICS", "SEND_ATTEMPTED", "UNCERTAIN", ""
+        ))
+    }
+
+    @Test
     fun recoveryRequiresExactUncertainDeviceTimeAction() {
         assertTrue(canConfirmNotSentRecovery(
             "pending-1", "pending-1", "DEVICE_TIME", "SEND_ATTEMPTED", "UNCERTAIN"
@@ -88,6 +107,21 @@ class PendingActionRecoveryTest {
         assertEquals(null, findActionMarkerAcrossFragments(listOf("ODIN_ACTION: DELETE_ALL id=unsafe"), 16000))
         assertEquals(null, findActionMarkerAcrossFragments(listOf("ODIN_ACTION: DIAGNOSTICS"), 16000))
         assertEquals(null, findActionMarkerAcrossFragments(listOf("ODIN_ACTION: DIAGNOSTICS id=partial"), 12))
+    }
+
+    @Test
+    fun deliveryVerificationFailsClosedWhenAccessibilityFragmentCountExceedsBound() {
+        val result = "ODIN_RESULT id=bounded-123 tool=DIAGNOSTICS payload=complete"
+        val fragments = List(129) { if (it == 128) result else "unrelated" }
+        assertFalse(containsNormalizedResultAcrossFragments(fragments, result))
+    }
+
+    @Test
+    fun deliveryVerificationFailsClosedWhenSavedPayloadExceedsBound() {
+        assertFalse(containsNormalizedResultAcrossFragments(
+            listOf("x".repeat(32769)),
+            "x".repeat(32769)
+        ))
     }
 
     @Test
