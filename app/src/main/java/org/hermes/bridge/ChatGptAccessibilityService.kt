@@ -428,22 +428,110 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }.take(6500)
     }
 
-    // Click only ChatGPT's exact context-limit action. This is intentionally not
-    // a generic dialog/button clicker: unrelated prompts and buttons are ignored.
-    // Context-limit navigation is user-controlled. Odin never clicks, gesture-taps,
-    // clears the composer, or automatically switches conversations.
+    // This is a narrowly scoped context-limit handler, not a generic button clicker.
+    // It requires the exact visible control label in a fresh ChatGPT tree, an idle
+    // assistant, and no pending Odin action. It never edits the composer or uses
+    // coordinate gestures. The persisted attempt flag prevents repeated navigation.
     private fun processContextLimitContinuation(captured: String) {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val visible = captured.contains("continue in a new chat", ignoreCase = true)
         if (!visible) {
-            prefs.edit().putBoolean("context_limit_notice_logged", false).apply()
+            prefs.edit()
+                .putBoolean("context_limit_notice_logged", false)
+                .putBoolean("context_continue_clicked", false)
+                .apply()
             return
         }
         if (!prefs.getBoolean("context_limit_notice_logged", false)) {
-            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_USER_ACTION_REQUIRED",
-                CHATGPT_PACKAGE, "exact_control_detected=true auto_navigation=false composer_modified=false")
+            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_CONTROL_DETECTED",
+                CHATGPT_PACKAGE, "exact_phrase_in_visible_tree=true")
             prefs.edit().putBoolean("context_limit_notice_logged", true).apply()
         }
+        if (prefs.getBoolean("context_continue_clicked", false)) return
+        if (!prefs.getString("pending_action_id", null).isNullOrBlank()) {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
+                CHATGPT_PACKAGE, "reason=PENDING_ODIN_ACTION")
+            return
+        }
+        if (isAssistantGenerating()) {
+            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
+                CHATGPT_PACKAGE, "reason=ASSISTANT_GENERATING")
+            return
+        }
+
+        val root = findChatGptRoot() ?: return
+        if (root.packageName?.toString() != CHATGPT_PACKAGE) {
+            root.recycle()
+            return
+        }
+        val rootBounds = Rect().also(root::getBoundsInScreen)
+        val rootArea = rootBounds.width().toLong().coerceAtLeast(0L) *
+            rootBounds.height().toLong().coerceAtLeast(0L)
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var clicked = false
+        var examined = 0
+        while (queue.isNotEmpty() && examined < MAX_NODES && !clicked) {
+            val node = queue.removeFirst()
+            examined++
+            try {
+                if (node.packageName?.toString() != CHATGPT_PACKAGE) continue
+                val text = node.text?.toString().orEmpty().trim()
+                val description = node.contentDescription?.toString().orEmpty().trim()
+                val exactLabel = text.equals("Continue in a new chat", ignoreCase = true) ||
+                    description.equals("Continue in a new chat", ignoreCase = true)
+                if (exactLabel && node.isVisibleToUser && node.isEnabled && !node.isEditable) {
+                    val targetAndDepth = if (node.isClickable) node to 0
+                        else findClickableAncestor(node, 2, "continue in a new chat")
+                    if (targetAndDepth != null) {
+                        val target = targetAndDepth.first
+                        val targetBounds = Rect().also(target::getBoundsInScreen)
+                        val targetArea = targetBounds.width().toLong().coerceAtLeast(0L) *
+                            targetBounds.height().toLong().coerceAtLeast(0L)
+                        val insideRoot = rootBounds.contains(targetBounds)
+                        val compactTarget = rootArea > 0L && targetArea > 0L &&
+                            targetArea <= rootArea / 4L
+                        if (target.packageName?.toString() == CHATGPT_PACKAGE &&
+                            target.isVisibleToUser && target.isEnabled && target.isClickable &&
+                            !target.isEditable && insideRoot && compactTarget
+                        ) {
+                            // Persist before the side effect so a process restart cannot
+                            // blindly repeat a navigation click.
+                            prefs.edit().putBoolean("context_continue_clicked", true).apply()
+                            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_CLICK_ATTEMPT",
+                                CHATGPT_PACKAGE, "label=EXACT depth=" + targetAndDepth.second +
+                                    " target_area_px=" + targetArea + " root_area_px=" + rootArea +
+                                    " method=ACCESSIBILITY_ACTION_CLICK")
+                            clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                            recordEvent(System.currentTimeMillis(),
+                                if (clicked) "CONTEXT_CONTINUE_CLICK_ACCEPTED" else "CONTEXT_CONTINUE_CLICK_REJECTED",
+                                CHATGPT_PACKAGE, "accessibility_action_click=" + clicked +
+                                    " composer_modified=false gesture_dispatched=false")
+                            if (!clicked) {
+                                prefs.edit().putBoolean("context_continue_clicked", false).apply()
+                            }
+                        } else {
+                            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_TARGET_REJECTED",
+                                CHATGPT_PACKAGE, "reason=TARGET_BOUNDS_OR_STATE_UNSAFE")
+                        }
+                        if (target !== node) target.recycle()
+                    } else {
+                        recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_TARGET_NOT_FOUND",
+                            CHATGPT_PACKAGE, "reason=NO_CLICKABLE_EXACT_LABEL_CONTROL")
+                    }
+                }
+                for (i in 0 until node.childCount) {
+                    val child = node.getChild(i)
+                    if (child != null) {
+                        if (child.packageName?.toString() == CHATGPT_PACKAGE) queue.add(child)
+                        else child.recycle()
+                    }
+                }
+            } finally {
+                node.recycle()
+            }
+        }
+        while (queue.isNotEmpty()) queue.removeFirst().recycle()
     }
 
     // ChatGPT sometimes exposes the button label on a non-clickable child.
