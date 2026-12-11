@@ -1,0 +1,135 @@
+package org.hermes.bridge
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import java.util.Locale
+
+/**
+ * Reads only ChatGPT-originated notifications. Raw notification text is never persisted.
+ * A local Odin alert is raised only for a small set of explicit service/error phrases.
+ */
+class ChatGptNotificationListener : NotificationListenerService() {
+    override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        if (sbn == null || sbn.packageName != CHATGPT_PACKAGE) return
+        val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getBoolean(ChatGptAccessibilityService.KEY_MONITORING_PAUSED, false)) return
+
+        val extras = sbn.notification.extras
+        val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val bigText = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val category = ChatHealthSignals.classify(listOf(title, text, bigText).joinToString(" "))
+            ?: return
+        ChatHealthNotifier.alert(this, category, "notification")
+    }
+
+    companion object {
+        const val CHATGPT_PACKAGE = "com.openai.chatgpt"
+
+        fun isAccessEnabled(context: Context): Boolean {
+            val expected = ComponentName(context, ChatGptNotificationListener::class.java)
+            val enabled = Settings.Secure.getString(
+                context.contentResolver, "enabled_notification_listeners"
+            ).orEmpty()
+            return enabled.split(':').any {
+                it.equals(expected.flattenToString(), ignoreCase = true)
+            }
+        }
+    }
+}
+
+internal object ChatHealthSignals {
+    private val explicitFailurePhrases = listOf(
+        "something went wrong",
+        "there was an error",
+        "an error occurred",
+        "network error",
+        "connection error",
+        "request timed out",
+        "unable to connect",
+        "failed to generate",
+        "error generating response",
+        "couldn't generate a response",
+        "could not generate a response"
+    )
+
+    fun classify(notificationText: String): String? {
+        val normalized = notificationText.lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ").trim()
+        return explicitFailurePhrases.firstOrNull { normalized.contains(it) }
+            ?.let { "CHATGPT_EXPLICIT_ERROR" }
+    }
+}
+
+internal object ChatHealthNotifier {
+    private const val CHANNEL_ID = "chat_health_alerts"
+    private const val NOTIFICATION_ID = 63201
+    private const val ALERT_COOLDOWN_MS = 5L * 60L * 1000L
+
+    fun alert(context: Context, category: String, source: String) {
+        val prefs = context.getSharedPreferences(
+            ChatGptAccessibilityService.PREFS_NAME, Context.MODE_PRIVATE
+        )
+        val now = System.currentTimeMillis()
+        val lastAlert = prefs.getLong("chat_health_last_alert_time", 0L)
+        val lastCategory = prefs.getString("chat_health_last_category", "")
+        if (lastCategory == category && now - lastAlert < ALERT_COOLDOWN_MS) return
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "ChatGPT health alerts",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Alerts when ChatGPT publishes an explicit error notification"
+                }
+            )
+        }
+        val openApp = PendingIntent.getActivity(
+            context,
+            63201,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(context, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(context)
+        }.setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("ChatGPT may need attention")
+            .setContentText("Odin detected an explicit ChatGPT error. Open the chat and check its status.")
+            .setStyle(
+                Notification.BigTextStyle().bigText(
+                    "Odin detected an explicit ChatGPT error signal from a notification. " +
+                        "It did not save the notification text or conversation content."
+                )
+            )
+            .setContentIntent(openApp)
+            .setAutoCancel(true)
+            .build()
+
+        try {
+            manager.notify(NOTIFICATION_ID, notification)
+            prefs.edit()
+                .putLong("chat_health_last_alert_time", now)
+                .putString("chat_health_last_category", category)
+                .putString("chat_health_last_source", source)
+                .putLong("chat_health_last_signal_time", now)
+                .apply()
+        } catch (_: SecurityException) {
+            prefs.edit().putString("chat_health_alert_status", "NOTIFICATION_POST_BLOCKED").apply()
+        }
+    }
+}
