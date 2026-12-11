@@ -2349,3 +2349,16 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Result: ODIN 0.6.34 APK RETRIEVED AND HASH-VERIFIED; CI PASS; PUBLIC RELEASE NOT PUBLISHED; DEVICE VERIFICATION PENDING.
 
 <!-- END LEGACY SOURCE: Odin/PROGRAMMER_COLLABORATION.md -->
+
+## 2026-12-11 — LOG CONSOLIDATION VERIFIED — SINGLE REPOSITORY ARCHIVE
+
+- User request: “Bring all logs from everywhere put it in collaboration md”.
+- Read the current Mempipe sources before writing: `Odin/PROJECT_MEMORY.md` (resource_version 5665; 1,496 raw lines / 168,122 characters), `Odin/PROGRAMMER_COLLABORATION.md` (resource_version 5690; 453 raw lines / 59,301 characters), `Odin/MODE_OVERRIDE.md` (resource_version 5550), and `AI_COLLABORATION_MANAGEMENT.md` (resource_version 5433).
+- Archived the complete legacy `Odin/PROJECT_MEMORY.md` source text and complete `Odin/PROGRAMMER_COLLABORATION.md` source text into this file. The Mempipe sources remain unchanged. The external collaboration protocol was reviewed and is not an execution log; no second-AI acknowledgement/review evidence was found.
+- Reconfirmed the two accessible repositories: `eagleofthunderbolt-del/oden-bridge-diagnostic` and `eagleofthunderbolt-del/odin-chat-bridge`. Default-branch code search for collaboration/changelog/log/project-memory terms found no additional matching log files; this search did not exhaust every branch, commit message, issue, or arbitrary document.
+- The complete project-memory raw snapshot has 1,496 lines; an earlier derived document view had a different line count. The raw snapshot is the archived source used here.
+- Final archive verification: fetched this file again and confirmed it contains the full project-memory archive, the full programmer-collaboration archive, and the latest live test ID `odin-test-20261211-01`. Final file length at verification: 285,185 characters. Blob SHA: `f5cbeed9b3bc1371415ec7c0daa0f8ddcf82e3d5`.
+- Commits for this consolidation: `86803b22fb855ac5cc658914c5f531fe3772a7c6` (legacy project memory and initial archive) and `9dcfc35602d6afd4c2467a48edc907ccba7a5b19` (complete programmer collaboration source plus archive correction).
+- Effective rule remains: this `COLLABORATION.md` is the sole future ODIN work-log destination. Historical content is preserved, not treated as current configuration where later instructions supersede it.
+- No application source, build, APK, device state, PR merge, or release was changed by this consolidation.
+- Evidence: EXTERNAL MEMORY READ; LEGACY SOURCES ARCHIVED; FINAL REPOSITORY FILE FETCH-VERIFIED; SOURCE FILES UNCHANGED.
