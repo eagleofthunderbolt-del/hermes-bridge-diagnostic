@@ -102,6 +102,12 @@ class ChatGptAccessibilityService : AccessibilityService() {
             if (prefs.getBoolean("heartbeat_enabled", false)) scheduleHeartbeatCheck()
             if (prefs.getString("pending_action_stage", "") == "DRAFT_SET") {
                 schedulePendingSend(350L)
+            } else if (prefs.getString("pending_action_stage", "") == "SEND_ATTEMPTED" &&
+                prefs.getString("pending_action_verification_state", "") == "UNCERTAIN") {
+                val submittedAt = prefs.getLong("pending_action_submit_time", 0L)
+                val remaining = (UNCERTAIN_ACTION_TTL_MS - (System.currentTimeMillis() - submittedAt))
+                    .coerceAtLeast(0L)
+                prefs.getString("pending_action_id", null)?.let { scheduleUncertainPendingReview(it, remaining) }
             }
             UpdateManager.resumeWaitingInstall(applicationContext)?.let { installStatus ->
                 prefs.edit().putString("updater_status", installStatus).apply()
@@ -481,6 +487,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             return
         }
         val composer = findNode(composerRoot) { it.isEditable }
+        val composerFound = composer != null
         val composerText = try {
             composer?.text?.toString().orEmpty()
         } finally {
@@ -552,12 +559,17 @@ class ChatGptAccessibilityService : AccessibilityService() {
             // may eventually release the queue, but the action is archived as
             // UNKNOWN, never marked delivered and never automatically replayed.
             val checkedAt = System.currentTimeMillis()
-            if (resultScanComplete && composerText.isBlank() && !exactResultVisible &&
+            if (resultScanComplete && composerFound && composerText.isBlank() && !exactResultVisible &&
                 shouldQuarantineUncertainPendingAction(
                     stage, verificationState, submittedAt, checkedAt, UNCERTAIN_ACTION_TTL_MS
                 )
             ) {
                 quarantineUncertainPendingAction(requestId, tool, stage, submittedAt, checkedAt)
+            } else {
+                scheduleUncertainPendingReview(
+                    requestId,
+                    (UNCERTAIN_ACTION_TTL_MS - (checkedAt - submittedAt)).coerceAtLeast(1000L)
+                )
             }
             // Absence or ambiguity is not proof of non-delivery. Never replay this result.
             return
@@ -625,11 +637,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
                         " composer_empty=true exact_result_visible=false retry_blocked=true")
             }
             val checkedAt = System.currentTimeMillis()
-            if (resultScanComplete && shouldQuarantineUncertainPendingAction(
+            if (resultScanComplete && composerFound && shouldQuarantineUncertainPendingAction(
                     stage, "UNCERTAIN", submittedAt, checkedAt, UNCERTAIN_ACTION_TTL_MS
                 )
             ) {
                 quarantineUncertainPendingAction(requestId, tool, stage, submittedAt, checkedAt)
+            } else {
+                scheduleUncertainPendingReview(
+                    requestId,
+                    (UNCERTAIN_ACTION_TTL_MS - (checkedAt - submittedAt)).coerceAtLeast(1000L)
+                )
             }
         }
     }
@@ -1739,6 +1756,42 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         pendingVerificationRunnable = task
         mainHandler.postDelayed(task, delayMs.coerceAtLeast(250L))
+    }
+
+    /**
+     * Keep a timer alive for an uncertain send even when ChatGPT emits no more
+     * accessibility events. The timer performs another full verification pass;
+     * it does not submit or edit anything.
+     */
+    private fun scheduleUncertainPendingReview(id: String, delayMs: Long) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_id", null) != id ||
+            prefs.getString("pending_action_stage", "") != "SEND_ATTEMPTED" ||
+            prefs.getString("pending_action_verification_state", "") != "UNCERTAIN"
+        ) return
+        if (scheduledPendingVerificationId == id && pendingVerificationRunnable != null) return
+
+        pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
+        scheduledPendingVerificationId = id
+        lateinit var task: Runnable
+        task = Runnable {
+            if (pendingVerificationRunnable === task) {
+                pendingVerificationRunnable = null
+                scheduledPendingVerificationId = null
+            }
+            if (prefs.getBoolean(KEY_MONITORING_PAUSED, false) ||
+                prefs.getString("pending_action_id", null) != id ||
+                prefs.getString("pending_action_verification_state", "") != "UNCERTAIN"
+            ) return@Runnable
+            verifyPendingAction("")
+            if (prefs.getString("pending_action_id", null) == id &&
+                prefs.getString("pending_action_verification_state", "") == "UNCERTAIN"
+            ) {
+                scheduleUncertainPendingReview(id, 60_000L)
+            }
+        }
+        pendingVerificationRunnable = task
+        mainHandler.postDelayed(task, delayMs.coerceAtLeast(1000L))
     }
 
     /**
