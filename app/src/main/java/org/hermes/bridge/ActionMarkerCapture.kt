@@ -18,7 +18,7 @@ internal fun findActionMarkerAcrossFragments(
     val parts = fragments.toList()
     val markerPattern = Regex(
         """(?:\[\s*\[\s*)?(?:O\s*D\s*I\s*N\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:|H\s*E\s*R\s*M\s*E\s*S\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:)\s*""" +
-            """(D\s*E\s*V\s*I\s*C\s*E\s*_\s*T\s*I\s*M\s*E|D\s*E\s*V\s*I\s*C\s*E\s*_\s*S\s*T\s*A\s*T\s*U\s*S|D\s*I\s*A\s*G\s*N\s*O\s*S\s*T\s*I\s*C\s*S|U\s*P\s*D\s*A\s*T\s*E\s*_\s*S\s*E\s*L\s*F|C\s*O\s*N\s*F\s*I\s*R\s*M\s*_\s*N\s*O\s*T\s*_\s*S\s*E\s*N\s*T)\s*""" +
+            """(\${OdinToolRegistry.spacedToolPattern()})\s*""" +
             """I\s*D\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63})(?=\s|\]\]|$)""" +
             """(?:\s+T\s*A\s*R\s*G\s*E\s*T\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}))?""",
         RegexOption.IGNORE_CASE
