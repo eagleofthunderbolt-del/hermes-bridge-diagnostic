@@ -86,6 +86,34 @@ class StagedApkCleanupTest {
     }
 
     @Test
+    fun preservesMetadataWhenFileDeletionFails() {
+        var deleteAttempted = false
+        val result = deleteStagedApkIfSafe(
+            snapshot(),
+            "org.hermes.bridge.v2"
+        ) {
+            deleteAttempted = true
+            false
+        }
+        assertTrue(deleteAttempted)
+        assertFalse(result)
+    }
+
+    @Test
+    fun doesNotAttemptDeletionWhenEligibilityChecksFail() {
+        var deleteAttempted = false
+        val result = deleteStagedApkIfSafe(
+            snapshot(packageName = "wrong.package"),
+            "org.hermes.bridge.v2"
+        ) {
+            deleteAttempted = true
+            true
+        }
+        assertFalse(deleteAttempted)
+        assertFalse(result)
+    }
+
+    @Test
     fun preservesMetadataWhenStagedVersionIsNewerThanInstalled() {
         assertFalse(
             shouldCleanupStagedApk(
