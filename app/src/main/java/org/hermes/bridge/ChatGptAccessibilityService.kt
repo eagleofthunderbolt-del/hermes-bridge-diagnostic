@@ -546,6 +546,17 @@ class ChatGptAccessibilityService : AccessibilityService() {
                         " composer_empty=" + composerText.isBlank() +
                         " pending_preserved=true resend=false")
             }
+            // A completed full-tree check with an empty composer and no exact result
+            // may eventually release the queue, but the action is archived as
+            // UNKNOWN, never marked delivered and never automatically replayed.
+            val checkedAt = System.currentTimeMillis()
+            if (composerText.isBlank() && !exactResultVisible &&
+                shouldQuarantineUncertainPendingAction(
+                    stage, verificationState, submittedAt, checkedAt, UNCERTAIN_ACTION_TTL_MS
+                )
+            ) {
+                quarantineUncertainPendingAction(requestId, tool, stage, submittedAt, checkedAt)
+            }
             // Absence or ambiguity is not proof of non-delivery. Never replay this result.
             return
         }
@@ -604,12 +615,20 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // ambiguous. Preserve the pending record and never replay automatically.
         if (stage == "SEND_ATTEMPTED" && submittedAt > 0L &&
             System.currentTimeMillis() - submittedAt > 10000L &&
-            composerText.isBlank() &&
-            prefs.getString("pending_action_verification_state", "") != "UNCERTAIN") {
-            prefs.edit().putString("pending_action_verification_state", "UNCERTAIN").apply()
-            recordEvent(System.currentTimeMillis(), "ACTION_SEND_STATE_UNCERTAIN",
-                CHATGPT_PACKAGE, "id=" + requestId +
-                    " composer_empty=true exact_result_visible=false retry_blocked=true")
+            composerText.isBlank()) {
+            if (prefs.getString("pending_action_verification_state", "") != "UNCERTAIN") {
+                prefs.edit().putString("pending_action_verification_state", "UNCERTAIN").apply()
+                recordEvent(System.currentTimeMillis(), "ACTION_SEND_STATE_UNCERTAIN",
+                    CHATGPT_PACKAGE, "id=" + requestId +
+                        " composer_empty=true exact_result_visible=false retry_blocked=true")
+            }
+            val checkedAt = System.currentTimeMillis()
+            if (shouldQuarantineUncertainPendingAction(
+                    stage, "UNCERTAIN", submittedAt, checkedAt, UNCERTAIN_ACTION_TTL_MS
+                )
+            ) {
+                quarantineUncertainPendingAction(requestId, tool, stage, submittedAt, checkedAt)
+            }
         }
     }
 
@@ -1720,6 +1739,68 @@ class ChatGptAccessibilityService : AccessibilityService() {
         mainHandler.postDelayed(task, delayMs.coerceAtLeast(250L))
     }
 
+    /**
+     * Move a long-unresolved submission out of the single active queue slot.
+     * Keep a bounded metadata-only audit trail. Never mark it processed/delivered,
+     * and never retry it: the original delivery outcome remains UNKNOWN.
+     */
+    private fun quarantineUncertainPendingAction(
+        requestId: String,
+        tool: String,
+        stage: String,
+        submittedAt: Long,
+        quarantinedAt: Long
+    ) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_id", null) != requestId ||
+            prefs.getString("pending_action_stage", "") != stage ||
+            prefs.getString("pending_action_verification_state", "") != "UNCERTAIN"
+        ) return
+
+        val detectedAt = prefs.getLong("pending_action_detected_time", 0L)
+        val entry = listOf(
+            quarantinedAt.toString(),
+            requestId.replace('|', '_').take(120),
+            tool.replace('|', '_').take(40),
+            stage,
+            detectedAt.toString(),
+            submittedAt.toString(),
+            "UNKNOWN_NOT_REPLAYED"
+        ).joinToString("|")
+        val history = prefs.getString("quarantined_pending_actions", "").orEmpty()
+            .lines().filter { it.isNotBlank() }.toMutableList()
+        history.add(entry)
+
+        pendingSendRunnable?.let(mainHandler::removeCallbacks)
+        pendingSendRunnable = null
+        scheduledPendingSendId = null
+        pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
+        pendingVerificationRunnable = null
+        scheduledPendingVerificationId = null
+
+        val edit = prefs.edit()
+            .putString("quarantined_pending_actions", history.takeLast(MAX_QUARANTINED_ACTIONS).joinToString("\n"))
+            .remove("pending_action_id")
+            .remove("pending_action_result")
+            .remove("pending_action_tool")
+            .remove("pending_action_stage")
+            .remove("pending_action_submit_time")
+            .remove("pending_action_detected_time")
+            .remove("pending_action_verification_state")
+            .remove("pending_action_retry_count")
+            .remove("pending_action_last_attempt")
+            .remove("pending_action_diagnostics_recovery_checked")
+        if (tool == "HEARTBEAT") {
+            edit.remove("heartbeat_in_flight_id")
+                .putBoolean("heartbeat_due", false)
+                .putString("heartbeat_last_defer_reason", "UNCERTAIN_ACTION_QUARANTINED")
+        }
+        edit.apply()
+        recordEvent(quarantinedAt, "ACTION_PENDING_QUARANTINED", CHATGPT_PACKAGE,
+            "id=" + requestId + " tool=" + tool +
+                " stage=" + stage + " outcome=UNKNOWN active_slot_released=true resend=false")
+    }
+
     private fun clearPendingAction() {
         pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
         pendingVerificationRunnable = null
@@ -1921,6 +2002,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
     companion object {
         private const val ACCESSIBILITY_BATCH_DELAY_MS = 180L
         private const val HEARTBEAT_INTERVAL_MS = 10L * 60L * 1000L
+        private const val UNCERTAIN_ACTION_TTL_MS = 10L * 60L * 1000L
+        private const val MAX_QUARANTINED_ACTIONS = 20
         private const val CONTEXT_HANDOFF_RETRY_DELAY_MS = 2000L
         private const val MAX_CONTEXT_HANDOFF_RETRIES = 20
         const val PREFS_NAME = "diagnostic"
