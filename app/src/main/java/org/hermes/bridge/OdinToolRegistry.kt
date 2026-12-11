@@ -25,7 +25,7 @@ internal object OdinToolRegistry {
     private val actionPattern = Regex(
         """(?:\[\[ODIN_ACTION:\s*|(?:HERMES|ODIN)_ACTION:\s*)""" +
             """(${OdinTool.values().joinToString("|") { it.name }})""" +
-            """\s+id=([A-Za-z0-9_-]{1,64})(?:\s+target=([A-Za-z0-9_-]{1,64}))?(?:\s+target=([A-Za-z0-9_-]{1,64}))?(?!\s+target=)(?=$|\s|\]\])"""
+            """\s+id=([A-Za-z0-9_-]{1,64})(?:\s+target=([A-Za-z0-9_-]{1,64}))?(?!\s+target=)(?=$|\s|\]\])"""
     )
 
     fun parse(text: String): OdinToolCall? {
