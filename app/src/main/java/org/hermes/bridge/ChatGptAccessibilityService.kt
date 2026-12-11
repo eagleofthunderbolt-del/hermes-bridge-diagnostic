@@ -568,7 +568,9 @@ class ChatGptAccessibilityService : AccessibilityService() {
             } else {
                 scheduleUncertainPendingReview(
                     requestId,
-                    if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L\n                    else if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L
+                    if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L
+                    else
+                    else if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L
                     else (UNCERTAIN_ACTION_TTL_MS - (checkedAt - submittedAt)).coerceAtLeast(1000L)
                 )
             }
