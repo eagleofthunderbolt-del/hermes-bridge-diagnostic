@@ -69,10 +69,49 @@ Record the user's instruction to apply three existing engineering skill sets as 
 ### Remaining limitations
 - These methods are recorded as project working standards. This entry does not claim the upstream skill repositories are installed or that their contents have been vendored into this repository.
 
-
 ### CI follow-up verification
 - Checked GitHub Actions run #291 (ID `48808583375`) for documentation commit `3378cd9f04153a68e5c76d60a8cc85b1170c5679`.
 - Final run status: `completed`; conclusion: `success`.
 - Build job completed successfully. The unit-test step, APK build step, release publication step, and artifact-upload step all report `success`.
 - Uploaded artifact: `odin-android-apk`, artifact ID `16534734293`, size 885,123 bytes, SHA-256 `40c6294f679a4a1758412bcaab7127a2cfc204b7c7bc36fa2c5069c2578967e6`; artifact was not expired at verification time.
 - This confirms CI tests/build and artifact publication only. No physical-device installation, service reconnection, or runtime regression test was performed in this follow-up.
+
+## Work session: 2026-12-11 — Caveman memory policy
+
+### Intent
+Restructure the external project memory around Caveman-style high-signal context: retain what changes future decisions, discard repetition and low-value history, and keep the active project state easy to recover.
+
+### Durable memory rules
+1. **Keep decision-useful facts:** project identity, current versions/branches, user constraints, accepted decisions, regression invariants, unresolved blockers, and next actions.
+2. **Compress history:** summarize completed work in a few lines; retain exact commit IDs, build IDs, version numbers, and test evidence only when they are useful for verification or recovery.
+3. **No duplication:** update an existing fact or section instead of appending the same preference or status again.
+4. **Separate certainty levels:** label facts as verified, source-derived, reported by user, inferred, or unknown. Never promote an inference into a confirmed diagnosis.
+5. **Expire stale state:** when newer evidence supersedes a version, status, or plan, mark the old item historical and make the current state explicit.
+6. **Preserve constraints:** keep explicit scope limits, safety boundaries, and do-not-change instructions visible until the user changes them or the task ends.
+7. **Track open loops:** keep only unresolved tasks and the next concrete action in the active summary; move completed tasks into compact history.
+8. **Minimize context load:** remove conversational filler, repeated explanations, speculative branches that were disproven, and details that do not affect future work.
+9. **Read before acting, update after acting:** inspect this memory and the relevant source/baseline before changes; after work, record only the decision, change, evidence, and remaining limitation.
+10. **Never fake continuity:** if a file, commit, test result, or device report cannot be rechecked, say so rather than relying on an unverified prior claim.
+
+### Active project memory format
+Keep the top-level active summary short and organize durable context under:
+- Identity and repository boundaries.
+- Current verified state.
+- User constraints and working preferences.
+- Regression invariants and safety boundaries.
+- Open tasks / next action.
+- Compact dated change log with evidence.
+
+### Application to ODIN/HERMES
+- Use Caveman to control context size and memory quality, not to omit necessary engineering reasoning, tests, or safety checks.
+- Use Ponytail for minimal, maintainable implementation.
+- Use Addy Osmani Agent Skills for structured planning, testing, security review, and code review.
+- These methods are complementary and do not authorize automatic installation, dependency additions, or unrelated scope expansion.
+
+### Changes made
+- Added this durable memory policy to the external project log.
+- No application code, build configuration, dependencies, or runtime behavior changed.
+
+### Verification
+- Read the current `odin.md` and `docs/REGRESSION_BASELINE.md` before editing.
+- Documentation-only change; no build, tests, or physical-device checks were run or required.
