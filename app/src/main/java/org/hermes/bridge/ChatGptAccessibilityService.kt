@@ -491,6 +491,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // may contain the draft text even when the message was never submitted.
         val resultRoot = findChatGptRoot()
         val visibleResultFragments = ArrayList<String>()
+        var resultScanComplete = false
         if (resultRoot != null && resultRoot.packageName?.toString() == CHATGPT_PACKAGE) {
             val resultQueue = ArrayDeque<AccessibilityNodeInfo>()
             resultQueue.add(resultRoot)
@@ -516,6 +517,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     node.recycle()
                 }
             }
+            resultScanComplete = resultQueue.isEmpty()
             while (resultQueue.isNotEmpty()) resultQueue.removeFirst().recycle()
         } else {
             resultRoot?.recycle()
@@ -550,7 +552,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             // may eventually release the queue, but the action is archived as
             // UNKNOWN, never marked delivered and never automatically replayed.
             val checkedAt = System.currentTimeMillis()
-            if (composerText.isBlank() && !exactResultVisible &&
+            if (resultScanComplete && composerText.isBlank() && !exactResultVisible &&
                 shouldQuarantineUncertainPendingAction(
                     stage, verificationState, submittedAt, checkedAt, UNCERTAIN_ACTION_TTL_MS
                 )
@@ -623,7 +625,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                         " composer_empty=true exact_result_visible=false retry_blocked=true")
             }
             val checkedAt = System.currentTimeMillis()
-            if (shouldQuarantineUncertainPendingAction(
+            if (resultScanComplete && shouldQuarantineUncertainPendingAction(
                     stage, "UNCERTAIN", submittedAt, checkedAt, UNCERTAIN_ACTION_TTL_MS
                 )
             ) {
