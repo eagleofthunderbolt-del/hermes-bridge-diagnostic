@@ -568,7 +568,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             } else {
                 scheduleUncertainPendingReview(
                     requestId,
-                    (UNCERTAIN_ACTION_TTL_MS - (checkedAt - submittedAt)).coerceAtLeast(1000L)
+                    if (checkedAt - submittedAt >= UNCERTAIN_ACTION_TTL_MS) 60_000L\n                    else (UNCERTAIN_ACTION_TTL_MS - (checkedAt - submittedAt)).coerceAtLeast(1000L)
                 )
             }
             // Absence or ambiguity is not proof of non-delivery. Never replay this result.
@@ -1741,8 +1741,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
             }
             if (prefs.getBoolean(KEY_MONITORING_PAUSED, false) ||
                 prefs.getString("pending_action_id", null) != id ||
-                prefs.getString("pending_action_stage", "") != "SEND_ATTEMPTED" ||
-                prefs.getString("pending_action_verification_state", "") == "UNCERTAIN") return@Runnable
+                prefs.getString("pending_action_stage", "") != "SEND_ATTEMPTED") return@Runnable
+            if (prefs.getString("pending_action_verification_state", "") == "UNCERTAIN") {
+                val submittedAt = prefs.getLong("pending_action_submit_time", 0L)
+                val elapsed = if (submittedAt > 0L) System.currentTimeMillis() - submittedAt else 0L
+                val delay = if (elapsed >= UNCERTAIN_ACTION_TTL_MS) 60_000L
+                    else UNCERTAIN_ACTION_TTL_MS - elapsed
+                scheduleUncertainPendingReview(id, delay)
+                return@Runnable
+            }
 
             verifyPendingAction("")
             if (prefs.getString("pending_action_id", null) == id &&
