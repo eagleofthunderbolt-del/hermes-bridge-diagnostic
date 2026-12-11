@@ -190,3 +190,14 @@ This file is the sole location for future ODIN collaboration and work logs.
 - UI source including the ODIN logo, redesigned MainActivity, notification-access shortcut/status, and diagnostic panels compiled successfully as part of main-source compilation. This is compile evidence only, not a completed APK build or device test.
 - Current evidence: UI MAIN SOURCE COMPILED; AUTOMATED TESTS NOT EXECUTED; BUILD UNVERIFIED; NO APK ARTIFACT; PHYSICAL-DEVICE UI/ICON TEST UNVERIFIED.
 - Next justified correction: add the missing JUnit `assertTrue` import in `ChatHealthSignalsTest.kt`, then rerun the complete workflow on the resulting exact head. Do not offer an APK until unit tests, APK build, and artifact identity checks pass.
+
+
+### 2026-12-11 — Tighten optional target parsing after CI review
+
+- Review of the registry boundary fix found one remaining edge case: a malformed optional `target=` field could fail its subpattern and be silently ignored while the request ID still parsed.
+- Added a post-target negative lookahead so a present but malformed `target=` argument rejects the entire marker instead of being treated as absent.
+- Added a focused assertion that `target=bad.id` is rejected. Request-ID tests also cover dotted IDs and overlong IDs.
+- The DIAGNOSTICS action response now includes notification-access and listener activity fields through the privacy-minimized formatter. Raw notification text is not retained.
+- Candidate remains Odin 0.6.34 / versionCode 69; no APK has been built for this exact source state.
+- Run #348 / ID `48820604845` was cancelled before a job started. It supplies no test/build result. The earlier #330 parser-test failure remains the last completed test result and applies to the older pre-boundary-fix commit.
+- Current source head after the target-parser correction: `476ac69238fb9043c5248141c718c7bec4e2f12c`. Tests/build/artifact and physical-device behavior remain UNVERIFIED.
