@@ -110,6 +110,43 @@ internal object ChatHealthSignals {
     }
 }
 
+internal data class ChatHealthDiagnosticsSnapshot(
+    val accessEnabled: Boolean,
+    val listenerConnected: Boolean,
+    val lastConnectedTime: Long,
+    val lastDisconnectedTime: Long,
+    val notificationCount: Int,
+    val lastNotificationTime: Long,
+    val signalCount: Int,
+    val lastSignalTime: Long,
+    val lastSignalCategory: String,
+    val alertAttemptCount: Int,
+    val lastAlertAttemptTime: Long,
+    val lastAlertPostOutcome: String,
+    val acceptedPostCount: Int,
+    val cooldownSuppressedCount: Int,
+    val postBlockedCount: Int
+)
+
+internal object ChatHealthDiagnostics {
+    fun format(snapshot: ChatHealthDiagnosticsSnapshot, formatTime: (Long) -> String): String = buildString {
+        append("ChatGPT notification access: ").append(if (snapshot.accessEnabled) "ENABLED" else "NOT ENABLED").append('\\n')
+        append("Notification listener state: ").append(if (snapshot.listenerConnected) "CONNECTED" else "NOT CONNECTED").append('\\n')
+        append("Last listener connection: ").append(formatTime(snapshot.lastConnectedTime)).append('\\n')
+        append("Last listener disconnection: ").append(formatTime(snapshot.lastDisconnectedTime)).append('\\n')
+        append("ChatGPT notifications observed: ").append(snapshot.notificationCount).append('\\n')
+        append("Last ChatGPT notification: ").append(formatTime(snapshot.lastNotificationTime)).append('\\n')
+        append("Explicit error signals detected: ").append(snapshot.signalCount).append('\\n')
+        append("Last signal time: ").append(formatTime(snapshot.lastSignalTime)).append('\\n')
+        append("Last signal category: ").append(snapshot.lastSignalCategory).append('\\n')
+        append("Alert attempts: ").append(snapshot.alertAttemptCount).append('\\n')
+        append("Last alert attempt: ").append(formatTime(snapshot.lastAlertAttemptTime)).append('\\n')
+        append("Last alert post outcome: ").append(snapshot.lastAlertPostOutcome).append('\\n')
+        append("Alerts accepted by NotificationManager: ").append(snapshot.acceptedPostCount).append('\\n')
+        append("Alerts suppressed by cooldown: ").append(snapshot.cooldownSuppressedCount).append('\\n')
+        append("Alert posts blocked by SecurityException: ").append(snapshot.postBlockedCount).append('\\n')
+    }
+}
 internal object ChatHealthAlertPolicy {
     fun isCooldownActive(lastCategory: String?, category: String, lastAlertTime: Long, now: Long, cooldownMs: Long): Boolean =
         lastCategory == category && lastAlertTime > 0L && now >= lastAlertTime && now - lastAlertTime < cooldownMs
