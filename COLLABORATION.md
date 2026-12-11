@@ -2682,3 +2682,14 @@ Note: the prior archive section could not reliably isolate dated entries because
 - No tablet action or setting was changed. The previous physical-device pending action remains untouched until this build is installed and the exact context handoff control is encountered. This is BUILD VERIFIED and AUTOMATED-TEST VERIFIED, not PHYSICAL-DEVICE VERIFIED.
 - Scope boundary: this specifically unblocks a future explicit context handoff when one submitted UNCERTAIN action occupies the active slot. It does not declare that action delivered, automatically recover it, or allow ordinary new actions to bypass a pending action. A second unresolved archive remains fail-closed.
 - Next step: install Odin 0.6.40 on the tablet, then provide fresh diagnostics after the context-limit control is encountered. Confirm that the old action appears as quarantined UNCERTAIN with its result preserved, and that the new-chat continuation is staged/sent through the normal verification pipeline. Do not manually resend the old 3,847-character result.
+
+
+### 2026-12-11 — Resume review after Odin 0.6.40 quarantine implementation
+
+- Re-read Mempipe `Odin/MODE_OVERRIDE.md`, resource_version 5550: SUPERVISED.
+- Re-fetched this collaboration log and inspected the current branch's accessibility-service source, pending-action recovery policy, and Gradle version configuration.
+- Source state confirms Odin 0.6.40 / versionCode 75. The current policy allows quarantine only for a submitted `SEND_ATTEMPTED + UNCERTAIN` action with a positive submit timestamp and an empty archive slot. The exact result is retained in the archive; this does not establish delivery or permit resend.
+- The current service source contains the quarantine/handoff path and continues to block normal verification/recovery while the context handoff barrier is active. The recovery policy refuses scheduling an UNCERTAIN action.
+- No new physical-device diagnostics were supplied in this resume turn. Therefore installation of 0.6.40, quarantine behavior on the tablet, preservation of the archived result, and subsequent continuation delivery remain PHYSICAL-DEVICE UNVERIFIED.
+- No source code, device state, pending result, release, or PR state was changed in this review. No further source edit is justified before observing the 0.6.40 behavior on-device; the next evidence needed is a fresh diagnostics report after the exact “Continue in a new chat” control is encountered.
+- PR #2 remains open/draft/unmerged as last recorded. This review does not alter that state.
