@@ -59,3 +59,12 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Evidence classification: installation is USER-REPORTED; notification-monitor operation remains UNVERIFIED.
 - Next device check: confirm Android Notification access is enabled for Odin (Settings → Apps → Special access → Notification access → Odin ChatGPT Notification Monitor) and ChatGPT notifications are enabled. Then provide a DIAGNOSTICS report and report whether an ordinary ChatGPT notification causes any Odin alert. Do not manufacture a failure or intentionally disrupt connectivity.
 - Scope reminder: 0.6.32 only detects allowlisted explicit error phrases present in ChatGPT notifications; it cannot detect silent hangs or failures that generate no notification.
+
+
+### 2026-12-11 — User confirms notification-access setup step
+
+- User report: “Done” after being instructed to enable Odin's Android Notification access and confirm ChatGPT notifications are enabled.
+- Treat both settings as USER-REPORTED only; no screenshot, Android settings readback, or device diagnostics has independently verified either setting.
+- No evidence yet that the notification listener connected, received a ChatGPT notification, classified an explicit error, or posted an Odin alert.
+- Evidence classification: permission/settings setup USER-REPORTED; end-to-end notification monitor UNVERIFIED.
+- Next required evidence: request a fresh Odin DIAGNOSTICS report and inspect listener permission/connection state. Then observe normal notification delivery; do not manufacture a failure.
