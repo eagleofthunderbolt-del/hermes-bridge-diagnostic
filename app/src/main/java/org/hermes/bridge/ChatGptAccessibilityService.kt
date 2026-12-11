@@ -308,7 +308,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val captured = relevantOutput.toString().take(MAX_CHARS)
         val timestamp = System.currentTimeMillis()
         if (!captured.contains("continue in a new chat", ignoreCase = true)) {
-            updateOdinShoutMonitor(composerText, timestamp)
+            updateOdinShoutMonitor(composerText, timestamp, OdinShoutPolicy.fingerprint(actionFragments))
         }
         val eventName = eventTypeName(eventType)
         // Store metadata only. No transcript text or full accessibility-node dump.
@@ -433,7 +433,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             "composer_nonempty=true source=explicit_send_control")
     }
 
-    private fun updateOdinShoutMonitor(composerText: String?, now: Long) {
+    private fun updateOdinShoutMonitor(composerText: String?, now: Long, visibleContentFingerprint: String) {
         if (composerText == null) return
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val candidateAt = prefs.getLong("odin_shout_send_candidate_time", 0L)
@@ -444,6 +444,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                     .remove("odin_shout_send_candidate_time")
                     .putLong("odin_shout_pending_since", now)
                     .putBoolean("odin_shout_generation_seen", false)
+                    .putString("odin_shout_baseline_fingerprint", visibleContentFingerprint)
                     .apply()
                 recordEvent(now, "ODIN_SHOUT_REQUEST_SUBMITTED", CHATGPT_PACKAGE,
                     "composer_empty=true timeout_ms=" + OdinShoutPolicy.INACTIVITY_TIMEOUT_MS)
@@ -477,6 +478,15 @@ class ChatGptAccessibilityService : AccessibilityService() {
             clearOdinShoutMonitor()
             recordEvent(now, "ODIN_SHOUT_RESPONSE_COMPLETED", CHATGPT_PACKAGE,
                 "reason=GENERATION_STOPPED")
+            return
+        }
+        val baselineFingerprint = prefs.getString("odin_shout_baseline_fingerprint", null)
+        if (!baselineFingerprint.isNullOrBlank() &&
+            baselineFingerprint != visibleContentFingerprint
+        ) {
+            clearOdinShoutMonitor()
+            recordEvent(now, "ODIN_SHOUT_SUPPRESSED", CHATGPT_PACKAGE,
+                "reason=VISIBLE_CHAT_CONTENT_CHANGED")
             return
         }
         val elapsed = now - submittedAt
@@ -552,6 +562,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .remove("odin_shout_send_candidate_time")
             .remove("odin_shout_pending_since")
             .remove("odin_shout_generation_seen")
+            .remove("odin_shout_baseline_fingerprint")
             .apply()
     }
 

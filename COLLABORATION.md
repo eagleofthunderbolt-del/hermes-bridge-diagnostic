@@ -2453,3 +2453,11 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Reviewed the corrected 0.6.36 tree and wired the tested `OdinShoutPolicy.mayInsert` gate into the automatic insertion path, so the 60-second threshold, generation-seen state, empty composer, visible ChatGPT root, pending-action, and context-handoff requirements are enforced by the same policy tested in unit tests.
 - Send-control matching now checks text and content-description labels independently instead of concatenating them, avoiding false rejection when Android exposes both labels on one accessibility node.
 - No change to the nudge wording, no-send behavior, draft safeguards, privacy handling, or version identity. A fresh exact-head CI run is required; the prior run #382 validates the pre-refinement commit only.
+
+
+### 2026-12-11 — ODIN_SHOUT response-change guard
+
+- Added a privacy-minimized SHA-256 fingerprint of currently visible, non-composer ChatGPT UI fragments. Only the digest is stored; prompt/response text remains transient and is never logged or persisted.
+- If visible ChatGPT content changes after the submission baseline and no generation indicator was observed, ODIN suppresses the shout. This reduces the chance of nudging after a response appeared while the app was backgrounded or while accessibility missed a short generation state. Any unrelated visible UI text change can also conservatively suppress a shout.
+- Added deterministic fingerprint tests. This is still a heuristic, not semantic proof that an assistant response was or was not delivered; physical-device testing remains required.
+- This refinement changes source after the 0.6.36 run #383 artifact. A new exact-head CI run is required before distributing the APK.

@@ -14,6 +14,16 @@ class OdinShoutPolicyTest {
     }
 
     @Test
+    fun visibleContentFingerprintIsDeterministicAndDoesNotExposeText() {
+        val first = OdinShoutPolicy.fingerprint(listOf("assistant response", "button"))
+        val same = OdinShoutPolicy.fingerprint(listOf("assistant response", "button"))
+        val changed = OdinShoutPolicy.fingerprint(listOf("different response", "button"))
+        assertTrue(first == same)
+        assertFalse(first == changed)
+        assertFalse(first.contains("assistant response"))
+    }
+
+    @Test
     fun requiresFullSixtySecondTimeout() {
         assertFalse(OdinShoutPolicy.timeoutElapsed(59_999L))
         assertTrue(OdinShoutPolicy.timeoutElapsed(60_000L))
