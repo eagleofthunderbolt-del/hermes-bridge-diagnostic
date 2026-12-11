@@ -374,3 +374,11 @@ Verification status:
 - PR workflow run #279 / ID `48777930341` was IN_PROGRESS at last check; automated tests/build remain unverified.
 - Candidate version bump, artifact verification, and physical-device verification are pending. Do not request installation until CI succeeds and the exact APK is verified.
 
+### 0.6.27 candidate update
+
+- Source/test head `9641be3f3a6abe7fbf038a9b34822852122a09b8` passed GitHub Actions PR run #279 / ID `48777930341`.
+- `:app:testDebugUnitTest`, APK build, release-manifest preparation, and artifact upload succeeded; publication was skipped as expected for the feature branch.
+- The successful run tested source before the version-only bump. It does not yet verify the final 0.6.27 APK identity.
+- Candidate identity is now 0.6.27 / versionCode 62. A separate CI run for the bumped commit and its APK artifact must pass before requesting device installation.
+- No release or merge has occurred; physical-device reconciliation/cleanup remains unverified.
+
