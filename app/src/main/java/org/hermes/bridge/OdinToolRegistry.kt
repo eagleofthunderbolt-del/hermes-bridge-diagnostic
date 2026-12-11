@@ -8,6 +8,7 @@ package org.hermes.bridge
 internal enum class OdinTool(val category: Category) {
     DEVICE_TIME(Category.READ_ONLY),
     DEVICE_STATUS(Category.READ_ONLY),
+    DEVICE_NETWORK(Category.READ_ONLY),
     DIAGNOSTICS(Category.READ_ONLY),
     UPDATE_SELF(Category.UPDATE),
     CONFIRM_NOT_SENT(Category.RECOVERY);
