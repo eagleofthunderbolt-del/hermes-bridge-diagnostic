@@ -213,3 +213,17 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Run #348 / ID 48820604845 was cancelled before a job started; it supplies no verification.
 - A prepared atomic commit 1c5a66d37c37d19a2c20a07c95bfc6b2d253f343 was not applied because the branch advanced concurrently; no branch history was overwritten. The same import correction was applied with a branch-current file update instead.
 - Next: trigger a complete workflow on the import-corrected head. Unit tests, APK build, artifact metadata, and physical-device behavior remain UNVERIFIED.
+
+
+### 2026-12-11 — ODIN 0.6.34 CI GREEN / APK ARTIFACT VERIFIED
+
+- Follow-up to the missing JUnit import correction. Exact tested source commit: `000a01d1f530fec46f5caf3f7d2bba318f1574aa`, branch `fix/verified-staged-apk-cleanup-0626`.
+- GitHub Actions run #354 / ID `48821104692` completed with terminal conclusion SUCCESS on that exact source commit.
+- CI steps: JDK setup PASS; Gradle setup PASS; stable signing-key restore PASS; `:app:testDebugUnitTest` PASS; `:app:assembleDebug` / Build Odin APK PASS; signed release-manifest preparation PASS; artifact upload PASS. Publish latest Odin update SKIPPED as expected for a pull-request push.
+- Artifact: `odin-android-apk`, ID `16543896340`, size 917,694 bytes, GitHub SHA-256 `3c90527272c8595a7f862297cea3d09727f6df4789a71c79d3d5234ee1c782b5`. Downloaded archive and independently computed SHA-256; exact match.
+- Extracted APK: `odin-0.6.34.apk`, 925,543 bytes, SHA-256 `1d29b9c17f6858cc1340f47cf3f92c6e1ec3c57866465012d9f84c625f042ebf`. ZIP contents confirm the APK includes `res/drawable/odin_app_icon.xml` and AndroidManifest.xml. Gradle configuration at the tested commit declares applicationId `org.hermes.bridge.v2`, versionName `0.6.34`, versionCode `69`. APK identified by file inspection as an Android package with APK Signing Block. No standalone aapt/apksigner binary was available in this runtime; do not claim independent binary-manifest decode or apksigner verification.
+- After CI completion, branch advanced one documentation/workflow-only commit to `89886c9ca907ca7286610c3f8f78d3711ef381dc`; compare against tested commit shows only `.github/workflows/android-build.yml` changed (concurrency-group isolation). No app source or Gradle version changed after the successful run.
+- Prior failure is resolved: the import-corrected exact source commit passed all unit tests and generated the APK. Earlier failed run #345 remains historical and applies to the pre-import commit only.
+- PR #2 remains OPEN, DRAFT, UNMERGED. No public release was published, no merge occurred, and no tablet installation/device test was performed. No independent Programmer B review was available; this is a single-implementer + CI-verified result.
+- Status: SOURCE / UNIT TESTS / APK BUILD / CI ARTIFACT DIGEST VERIFIED; APK EXTRACTED AND HASHED; PHYSICAL-DEVICE UI, LAUNCHER ICON, notification permission and runtime behavior UNVERIFIED.
+- Next: provide the exact 0.6.34 APK for user-authorized tablet installation and then inspect a fresh DIAGNOSTICS report. Keep PR draft; do not claim device verification or publish a release based only on CI.
