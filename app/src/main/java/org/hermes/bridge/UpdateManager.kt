@@ -222,6 +222,7 @@ object UpdateManager {
                     if (pendingAction != null) " A pending action ($pendingAction) was preserved for recovery." else
                     " The existing ChatGPT conversation is separate and remains open."
                 prefs.edit()
+                    .putString("updater_status", message)
                     .putString("updater_phase", "POST_UPDATE_VERIFIED")
                     .putLong("updater_completed_time", System.currentTimeMillis())
                     .putBoolean("updater_resume_state_preserved", true)
@@ -232,7 +233,9 @@ object UpdateManager {
             return "Installation has not completed. Current Odin version code: $currentCode."
         }
         if (phase == "POST_UPDATE_VERIFIED") {
-            return "Last update verified. Odin state-preservation checkpoint is retained."
+            val message = "Last update verified. Odin state-preservation checkpoint is retained."
+            prefs.edit().putString("updater_status", message).apply()
+            return message
         }
         if (phase in setOf("INSTALL_DECLINED_OR_FAILED", "INSTALL_STAGING_FAILED",
                 "INSTALL_CONFIRMATION_UNAVAILABLE")) {

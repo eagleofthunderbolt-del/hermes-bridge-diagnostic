@@ -1,8 +1,8 @@
 # Odin regression baseline
 
 Last updated: 2026-12-11
-Baseline release under investigation: Odin 0.6.21 (versionCode 56)
-Next candidate: Odin 0.6.22 (versionCode 57)
+Baseline release under investigation: Odin 0.6.24 (versionCode 59)
+Next candidate: Odin 0.6.25 (versionCode 60)
 
 ## Why this record exists
 
@@ -240,3 +240,32 @@ Regression risks and scope:
 - Additional SHA-256 file reading and PackageManager archive inspection occur when MainActivity diagnostics refresh or a DIAGNOSTICS action is built.
 - No updater install/check/recovery logic, action allowlist, pending-action handling, composer/send pipeline, heartbeat, or monitoring lifecycle is changed.
 - Physical-device verification remains required to establish the actual staged APK state.
+
+
+## Odin 0.6.25 candidate — synchronize post-update status text
+
+Confirmed source-level defect on 0.6.24:
+- `recoverAfterUpdate()` advanced `updater_phase` to
+  `POST_UPDATE_VERIFIED` but left the separate `updater_status` preference
+  unchanged.
+- `MainActivity.refreshDiagnostics()` displays both fields, so an obsolete
+  “downloaded and ready to install” message could remain beside a verified
+  installed-version phase.
+- The device history records this exact stale wording. This is a status
+  presentation defect, not proof that a staged APK still exists.
+
+Candidate change:
+- When the installed target version is positively detected, write the verified
+  recovery message to `updater_status` together with the
+  `POST_UPDATE_VERIFIED` phase.
+- When recovery is already in `POST_UPDATE_VERIFIED`, normalize the status
+  message to the verified state again.
+- Do not delete staged APKs, clear staged metadata, change installation
+  confirmation behavior, or alter service/action/send/heartbeat behavior.
+
+Verification:
+- Run the complete `:app:testDebugUnitTest` task and APK build in CI.
+- Physical-device verification is still required after installing 0.6.25.
+  Confirm the displayed status and phase agree, and separately inspect staged
+  APK diagnostics. This change does not establish staged-file integrity or
+  silent installation capability.
