@@ -382,3 +382,34 @@ Verification status:
 - Candidate identity is now 0.6.27 / versionCode 62. A separate CI run for the bumped commit and its APK artifact must pass before requesting device installation.
 - No release or merge has occurred; physical-device reconciliation/cleanup remains unverified.
 
+
+
+## Odin 0.6.31 candidate — activate context continuation handoff
+
+Observed physical-device outcome on 0.6.30:
+- User confirmed Odin selected the exact "Continue in a new chat" control and ChatGPT opened a new chat, but Odin did not initiate the continuation conversation.
+- No device diagnostics for this occurrence were supplied, so the observed user outcome is recorded without inventing event IDs or lower-level logs.
+
+Source diagnosis:
+- The 0.6.30 source contained a `resumePendingContextHandoff` implementation but did not invoke it from the accessibility update lifecycle.
+- The context-control click path did not persist `context_handoff_pending`, the operational snapshot, accepted-click state, or click time. Consequently, the resume routine had no durable handoff state to consume.
+- The no-control branch reset `context_continue_clicked` immediately after navigation, which could erase the one-shot transition state.
+
+Candidate change:
+- Persist a privacy-minimized Odin operational snapshot and a handoff barrier before the exact-label click.
+- Persist accepted-click state and timestamp only after Accessibility reports the click accepted.
+- Invoke the existing durable handoff routine on subsequent ChatGPT accessibility updates.
+- Preserve the handoff barrier while the old control disappears and the new chat settles.
+- Gate insertion on an accepted click, a 1.2-second settling interval, the Continue control being absent, the old action marker being absent, and the assistant not generating.
+- Restore the continuation only into an empty composer (or accept the exact already-present continuation); preserve any unrelated user draft.
+- Reuse the existing staged send pipeline, which checks exact composer content and a positively identified Send control, and verifies delivery before clearing pending state.
+- The snapshot contains Odin operational state only. Ordinary ChatGPT transcript text is not copied. Therefore this does not promise a verbatim transfer of the previous conversation or the user's last natural-language prompt.
+
+Tests added:
+- `requiresAcceptedNavigationAndSettledNewChatBeforeInsert`
+- `blocksHandoffWhileOldContextOrGenerationRemains`
+- Existing exact-label, one-shot-click, send-selector, and staged-updater tests remain required.
+
+Verification status:
+- Source diagnosis is based on the checked-in 0.6.30 candidate code and the user's reported device outcome.
+- CI and APK verification are pending. No physical-device test of this candidate has occurred.
