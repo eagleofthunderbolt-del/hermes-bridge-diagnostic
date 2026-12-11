@@ -7,6 +7,30 @@ import org.junit.Test
 
 class PendingActionRecoveryTest {
     @Test
+    fun uncertainSubmissionIsQuarantinedOnlyAfterVerificationTtl() {
+        val submittedAt = 1_000L
+        val ttl = 600_000L
+        assertFalse(shouldQuarantineUncertainPendingAction(
+            "SEND_ATTEMPTED", "UNCERTAIN", submittedAt, submittedAt + ttl - 1, ttl
+        ))
+        assertTrue(shouldQuarantineUncertainPendingAction(
+            "SEND_ATTEMPTED", "UNCERTAIN", submittedAt, submittedAt + ttl, ttl
+        ))
+        assertFalse(shouldQuarantineUncertainPendingAction(
+            "DRAFT_SET", "UNCERTAIN", submittedAt, submittedAt + ttl, ttl
+        ))
+        assertFalse(shouldQuarantineUncertainPendingAction(
+            "SEND_ATTEMPTED", "NOT_SENT", submittedAt, submittedAt + ttl, ttl
+        ))
+        assertFalse(shouldQuarantineUncertainPendingAction(
+            "SEND_ATTEMPTED", "UNCERTAIN", 0L, submittedAt + ttl, ttl
+        ))
+        assertFalse(shouldQuarantineUncertainPendingAction(
+            "SEND_ATTEMPTED", "UNCERTAIN", submittedAt, submittedAt - 1, ttl
+        ))
+    }
+
+    @Test
     fun readOnlyDiagnosticsRecoveryRequiresExactUncertainPendingAction() {
         assertTrue(shouldRunReadOnlyDiagnosticsDeliveryRecovery(
             "DIAGNOSTICS", "SEND_ATTEMPTED", "UNCERTAIN", "saved result"
