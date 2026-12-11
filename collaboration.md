@@ -145,3 +145,13 @@ Build the device-side tool layer as a small typed registry around the existing s
 ### Release manifest URL defect found after publication
 - Review of the generated workflow source found `apkUrl` still points to the old `hermes-bridge-diagnostic` repository name.
 - Correct the manifest URL to this repository's current name, then rebuild and republish the same version so updater clients receive the correct download location.
+
+
+### Final DEVICE_NETWORK release verification
+- Release manifest URL corrected from the retired `hermes-bridge-diagnostic` repository to `oden-bridge-diagnostic`.
+- Main workflow run #361 (`48822248928`) completed successfully after the URL correction.
+- Confirmed: `:app:testDebugUnitTest`, `:app:assembleDebug`, release manifest preparation, GitHub release publication, and artifact upload all passed.
+- Final CI artifact ID: `16542087468`; artifact SHA-256: `0fb801e92b244b7cc863b2e26c9de4d8e202b62657e3ac24eb8094a4fd513816`.
+- Release tag: `odin-v0.6.26`; updater manifest now points to the current repository.
+- New capability: `DEVICE_NETWORK` reports active-network availability, capabilities availability, internet capability, validated/captive-portal state, and coarse transport. It deliberately omits network identifiers.
+- Remaining verification: install 0.6.26 on the Samsung tablet and confirm a real `DEVICE_NETWORK` response, then verify existing actions and delivery safeguards still work. CI success is not physical-device proof.
