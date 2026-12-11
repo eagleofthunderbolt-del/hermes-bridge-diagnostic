@@ -166,3 +166,16 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Notification diagnostics implementation remains present at Odin 0.6.33 / versionCode 68. The added cooldown-policy test compiled in run #329; no APK was produced.
 - Evidence: source correction PRESENT; previous CI AUTOMATED-TEST FAILED for the parser cases; current corrected branch AUTOMATED-TEST UNVERIFIED; BUILD UNVERIFIED; physical notification behavior UNVERIFIED.
 - Next step: trigger and monitor a new complete workflow against the corrected branch head. Do not offer an APK unless tests, build, and artifact metadata all pass.
+
+
+### 2026-12-11 — Complete notification diagnostics in the ChatGPT action response
+
+- Added a shared, privacy-minimized `ChatHealthDiagnosticsSnapshot` formatter for notification access, listener connection/disconnection timestamps, ChatGPT notification counts, classified signal counts/category, alert attempts, and post outcomes.
+- The DIAGNOSTICS action response now includes the same notification-monitor state as Odin's MainActivity diagnostics. This closes the gap where a report pasted into ChatGPT could not establish notification-listener access or activity.
+- Raw notification title/body/expanded text remains transient-only; the diagnostic formatter accepts only fixed categories, counters, booleans, and timestamps.
+- Added a unit test for the diagnostic snapshot output and verified it contains status/counters without notification body content.
+- Candidate version is Odin 0.6.34 / versionCode 69. The app code and tests have not yet passed a complete workflow on this exact candidate.
+- Earlier CI run #330 / ID `48819631711` checked commit `7102d9eb3f72ea66f80ed56d471192930c78f4f3` and failed 2 registry tests because malformed/oversized identifiers were accepted as valid prefixes. The current registry source adds token-boundary lookaheads after both request and target IDs. The new test also covers a malformed target.
+- Run #344 / ID `48820213893` for the newer candidate was cancelled before a job result was available. It is not a test pass or failure.
+- Evidence: source change PRESENT; previous parser test failure IDENTIFIED; current parser correction and added diagnostics test UNVERIFIED by CI; build/artifact UNVERIFIED; physical notification-listener behavior UNVERIFIED.
+- Next step: run the full unit-test/build workflow on the exact latest PR head. Do not offer an APK until the run and artifact metadata are verified.
