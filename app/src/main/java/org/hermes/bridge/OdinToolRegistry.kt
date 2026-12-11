@@ -22,9 +22,9 @@ internal data class OdinToolCall(
 
 internal object OdinToolRegistry {
     private val actionPattern = Regex(
-        """(?:\\[\\[ODIN_ACTION:\\s*|(?:HERMES|ODIN)_ACTION:\\s*)""" +
-            """(\${OdinTool.values().joinToString("|") { it.name }})""" +
-            """\\s+id=([A-Za-z0-9_-]{1,64})(?:\\s+target=([A-Za-z0-9_-]{1,64}))?(?:\\s*\\]\\])?"""
+        """(?:\[\[ODIN_ACTION:\s*|(?:HERMES|ODIN)_ACTION:\s*)""" +
+            "(" + OdinTool.values().joinToString("|") { it.name } + ")" +
+            """\s+id=([A-Za-z0-9_-]{1,64})(?:\s+target=([A-Za-z0-9_-]{1,64}))?(?:\s*\]\])?"""
     )
 
     fun parse(text: String): OdinToolCall? {
@@ -38,6 +38,6 @@ internal object OdinToolRegistry {
 
     /** Regex fragment that tolerates whitespace inserted inside split tool names. */
     fun spacedToolPattern(): String = OdinTool.values().joinToString("|") { token ->
-        token.name.map { Regex.escape(it.toString()) }.joinToString("\\\\s*")
+        token.name.map { Regex.escape(it.toString()) }.joinToString("\\s*")
     }
 }
