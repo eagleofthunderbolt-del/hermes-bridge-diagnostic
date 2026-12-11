@@ -243,18 +243,18 @@ class MainActivity : Activity() {
         val buttonBackground = if (dark) android.graphics.Color.rgb(43, 57, 69) else android.graphics.Color.rgb(224, 231, 236)
         fun style(view: android.view.View) {
             when (view) {
+                is Button -> {
+                    view.setTextColor(foreground)
+                    view.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(buttonBackground)
+                        cornerRadius = dp(12).toFloat()
+                    }
+                }
                 is TextView -> view.setTextColor(foreground)
                 is LinearLayout -> if (view.tag == "odin-panel") {
                     view.background = android.graphics.drawable.GradientDrawable().apply {
                         setColor(panelBackground)
                         cornerRadius = dp(18).toFloat()
-                    }
-                }
-                is Button -> {
-                    view.setTextColor(foreground)
-                    view.background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(buttonBackground)
-                        cornerRadius = 12f * resources.displayMetrics.density
                     }
                 }
             }
