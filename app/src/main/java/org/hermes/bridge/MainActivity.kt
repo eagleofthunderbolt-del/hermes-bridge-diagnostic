@@ -11,6 +11,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.widget.Button
+import android.widget.ImageView
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -38,17 +40,44 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 28, 28, 28)
+            setPadding(dp(18), dp(20), dp(18), dp(28))
         }
-        val title = TextView(this).apply {
-            text = installedOdinVersionLabel(this@MainActivity)
-            textSize = 22f
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 4, 0, 18)
         }
-        status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.odin_app_icon)
+            contentDescription = "ODIN logo"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+        }
+        header.addView(logo, LinearLayout.LayoutParams(dp(62), dp(62)).apply {
+            setMargins(0, 0, dp(14), 0)
+        })
+        val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brandText.addView(TextView(this).apply {
+            text = "ODIN"
+            textSize = 27f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            letterSpacing = 0.12f
+        })
+        brandText.addView(TextView(this).apply {
+            text = "DEVICE BRIDGE  •  " + installedOdinVersionLabel(this@MainActivity)
+            textSize = 11f
+            letterSpacing = 0.06f
+        })
+        header.addView(brandText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        status = TextView(this).apply {
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
         val explain = TextView(this).apply {
             text = "Odin monitors ChatGPT accessibility events but retains only explicit Odin action markers, exact context-handoff controls, and operational metadata needed for verification. Ordinary conversation text and full accessibility-node dumps are not stored. It accepts allowlisted DEVICE_TIME, DEVICE_STATUS, DIAGNOSTICS, and UPDATE_SELF actions, checks that the composer is empty, and returns results to this same conversation. While ChatGPT is generating, Odin waits before processing action markers, switching chats, or sending. Promotional Astra/Pro banners are ignored. For context continuation, Odin never clicks Continue in a new chat, never clears the composer, and never switches conversations automatically. You must choose the new chat yourself; Odin will only restore a saved continuation after it detects the new conversation and an empty composer. Optional heartbeat messages are OFF by default. You can enable or disable them with the Heartbeat button; when enabled, Odin sends one every ten minutes only while ChatGPT is foregrounded, idle, and its composer is empty. Android may delay delivery while the service or app is inactive. Missing or disabled Send controls are retried conservatively while the exact generated draft remains unchanged; uncertain sends are never blindly repeated. It does not run shell commands or access arbitrary files. Network access is limited to explicit update checks. Pause stops monitoring."
-            textSize = 14f
-            setPadding(0, 0, 0, 12)
+            textSize = 13f
+            setLineSpacing(dp(3).toFloat(), 1f)
+            setPadding(dp(3), dp(8), dp(3), dp(14))
         }
         val refreshButton = Button(this).apply {
             text = "Refresh diagnostics"
@@ -170,22 +199,29 @@ class MainActivity : Activity() {
         eventHistory = bodyText()
 
         rootLayout = layout
-        layout.addView(title)
-        layout.addView(status)
+        layout.addView(header)
+        layout.addView(panel(status))
         layout.addView(explain)
+        layout.addView(sectionTitle("CONTROLS"))
         layout.addView(buttonGrid)
-        layout.addView(sectionTitle("Background and event summary"))
-        layout.addView(eventSummary)
-        layout.addView(metaTitle)
-        layout.addView(metadata)
-        layout.addView(textTitle)
-        layout.addView(captured)
-        layout.addView(nodesTitle)
-        layout.addView(nodeReport)
-        layout.addView(sectionTitle("Recent accessibility event history (up to 200, with automatic retention)"))
-        layout.addView(eventHistory)
+        layout.addView(panel(sectionTitle("Background and event summary"), eventSummary))
+        layout.addView(panel(metaTitle, metadata))
+        layout.addView(panel(textTitle, captured))
+        layout.addView(panel(nodesTitle, nodeReport))
+        layout.addView(panel(
+            sectionTitle("Recent accessibility event history"),
+            TextView(this).apply {
+                text = "Up to 200 events are retained automatically."
+                textSize = 12f
+            },
+            eventHistory
+        ))
 
-        setContentView(ScrollView(this).apply { addView(layout) })
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(layout)
+        })
         applyUiTheme()
         refreshDiagnostics()
     }
@@ -201,12 +237,19 @@ class MainActivity : Activity() {
         window.navigationBarColor = systemBarColor
         window.decorView.systemUiVisibility = if (dark) 0 else
             (View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR)
-        val background = if (dark) android.graphics.Color.rgb(18, 18, 18) else android.graphics.Color.rgb(250, 250, 250)
-        val foreground = if (dark) android.graphics.Color.rgb(240, 240, 240) else android.graphics.Color.rgb(28, 28, 28)
-        val buttonBackground = if (dark) android.graphics.Color.rgb(48, 48, 48) else android.graphics.Color.rgb(225, 225, 225)
+        val background = if (dark) android.graphics.Color.rgb(13, 19, 25) else android.graphics.Color.rgb(244, 246, 248)
+        val foreground = if (dark) android.graphics.Color.rgb(240, 244, 247) else android.graphics.Color.rgb(17, 24, 32)
+        val panelBackground = if (dark) android.graphics.Color.rgb(25, 34, 43) else android.graphics.Color.WHITE
+        val buttonBackground = if (dark) android.graphics.Color.rgb(43, 57, 69) else android.graphics.Color.rgb(224, 231, 236)
         fun style(view: android.view.View) {
             when (view) {
                 is TextView -> view.setTextColor(foreground)
+                is LinearLayout -> if (view.tag == "odin-panel") {
+                    view.background = android.graphics.drawable.GradientDrawable().apply {
+                        setColor(panelBackground)
+                        cornerRadius = dp(18).toFloat()
+                    }
+                }
                 is Button -> {
                     view.setTextColor(foreground)
                     view.background = android.graphics.drawable.GradientDrawable().apply {
@@ -352,14 +395,30 @@ class MainActivity : Activity() {
         Toast.makeText(this, "All Odin diagnostic logs copied. Paste them into ChatGPT.", Toast.LENGTH_LONG).show()
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun panel(vararg children: View) = LinearLayout(this).apply {
+        tag = "odin-panel"
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(16), dp(8), dp(16), dp(16))
+        children.forEach { addView(it) }
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { setMargins(0, dp(7), 0, dp(7)) }
+    }
+
     private fun sectionTitle(value: String) = TextView(this).apply {
         text = value
-        textSize = 17f
-        setPadding(0, 20, 0, 8)
+        textSize = 15f
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(12), 0, dp(8))
     }
 
     private fun bodyText() = TextView(this).apply {
         textSize = 13f
+        setLineSpacing(dp(3).toFloat(), 1f)
         setTextIsSelectable(true)
     }
 
