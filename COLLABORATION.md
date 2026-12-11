@@ -2371,3 +2371,15 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Current physical evidence remains the successful result `odin-test-20261211-01` on Odin 0.6.34. This follow-up is intended to let the next snapshot include the previous diagnostic action in action history, given the documented snapshot-before-delivery behavior.
 - Prepared one read-only action only: `DIAGNOSTICS` with bounded ID `odin-test-20261211-02`. No source edits, build, install, updater action, setting change, or other tablet operation is authorized or performed.
 - Status: REQUEST PREPARED; DEVICE EXECUTION AND RESULT RETURN PENDING USER-SIDE DELIVERY. Do not mark the test passed until the matching `ODIN_RESULT` is received.
+
+
+## 2026-12-11 — FOLLOW-UP DIAGNOSTICS NO-RESPONSE INVESTIGATION
+
+- User reports that the prepared read-only request `ODIN_ACTION: DIAGNOSTICS id=odin-test-20261211-02` received no response. No matching `ODIN_RESULT` was supplied; the test is NOT VERIFIED.
+- Re-read the current mode override before investigation: SUPERVISED (Mempipe resource_version 5550). Re-fetched the current root collaboration log before repository inspection.
+- Inspected current branch source for `ActionMarkerCapture.kt`, `OdinToolRegistry.kt`, and the relevant accessibility-event scan in `ChatGptAccessibilityService.kt`. The current source still uses bounded visible ChatGPT accessibility fragments, an explicit allowlist parser, and the normal durable pending-action/send-verification pipeline. No source change was made.
+- Prior physical evidence remains limited to request `odin-test-20261211-01`, whose result was returned and verified. That earlier result showed the listener connected and three ChatGPT notifications received, but it does not establish that this newer marker was detected or dispatched.
+- Failure stage for `odin-test-20261211-02`: UNKNOWN. No fresh device diagnostics, accessibility capture metadata, action-history event, pending-action state, or send-verification record is available for this attempt. A missing response alone cannot distinguish marker detection failure, parser rejection, action dispatch/queue failure, or result delivery/send failure.
+- No blind retry was issued. No tablet setting, app state, draft, pending action, source, build, release, or installation was changed.
+- Next justified step: obtain one fresh DIAGNOSTICS report through a separately initiated request only after the current state is observable, then inspect its action history and pending-action fields to localize the first failed lifecycle stage. Preserve drafts and do not weaken send safeguards. Do not repeatedly resend the same test marker.
+- Evidence classification: FOLLOW-UP TEST UNVERIFIED; FAILURE STAGE UNKNOWN; SOURCE INSPECTION COMPLETED; NO FIX CLAIMED.
