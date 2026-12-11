@@ -2653,3 +2653,32 @@ Note: the prior archive section could not reliably isolate dated entries because
 - CI: push run #404 / ID 48843414612 on intermediate test commit was cancelled when the version-bump push arrived; it provides no test/build result. Exact final-head run #405 / ID 48843429565 is present for commit 84c89d9176695aa5c5457233a7efe279b02c838d, but was still PENDING at the latest check and had no job records yet. Unit tests, APK build, artifact identity/hash, and physical-device behavior are therefore not yet verified.
 - No APK was offered, no public release or merge occurred, and no tablet state or pending result was changed. PR #2 remains open/draft/unmerged as last observed. Updater manifest publication remains a separate issue.
 - Next step: wait for exact-head run #405 to reach a terminal state, inspect unit-test/build jobs and artifact metadata, then provide an APK only if all required checks pass. After installation, request fresh diagnostics to inspect the new verification-scan counters. Do not retry the uncertain send.
+
+
+
+### 2026-12-11 — Odin 0.6.40: quarantine uncertain sends before explicit context handoff
+
+- Re-read the current mode override from Mempipe `Odin/MODE_OVERRIDE.md`, resource_version 5550: SUPERVISED. Re-fetched the current root `COLLABORATION.md` before appending. This remains the sole ODIN collaboration/work log; no parallel memory or log was changed.
+- Starting PR branch head: `69d5f7af4af01809e4ab592dd8ce0a1fdf01f405`. The branch already contained Odin 0.6.39 / versionCode 74 and the send-verification diagnostics work; this change builds on that current source, not the older 0.6.38 snapshot.
+- Source-confirmed lifecycle defect: `processContextLimitContinuation` rejected every non-empty active pending-action slot. The existing send verifier correctly preserves `SEND_ATTEMPTED + UNCERTAIN` because an empty composer without exact visible-result evidence is ambiguous and must not trigger a retry. However, that preserved record then prevented the exact “Continue in a new chat” handoff from starting, and `resumePendingContextHandoff` also requires the active slot to be free before it can create the new continuation.
+- Implemented a narrow quarantine path that runs only after the exact visible context-control label and a safe clickable target have been identified:
+  - Eligibility requires stage `SEND_ATTEMPTED`, verification `UNCERTAIN`, a positive submit timestamp, a saved result, and an empty archive slot.
+  - The exact saved result, action ID, tool, original stage/state, submit/detection times, and archive time are persisted under `uncertain_archive_*` before the active pending slot is released.
+  - The archived action remains explicitly UNCERTAIN, is never marked delivered, and is never automatically resent. Pending send/verification callbacks for that action are cancelled.
+  - The handoff snapshot reports only the archived ID/tool and the instruction not to resend; it does not copy the archived result payload into the new-chat snapshot.
+  - Diagnostics expose the archived ID/tool and saved-result character count, with retry disabled. The exact payload remains stored locally.
+  - The archive is deliberately a single fail-closed slot. If it is already occupied, or if the active pending action is not exactly a submitted UNCERTAIN action, the context handoff remains blocked rather than overwriting data or bypassing safety checks.
+- Added deterministic policy coverage in `PendingActionRecoveryPolicyTest.quarantinesOnlySubmittedUncertainActionsWhenArchiveIsEmpty`, including rejection of occupied archive, non-UNCERTAIN state, wrong stage, and missing submit timestamp.
+- Version bumped to Odin 0.6.40 / versionCode 75. Source commit: `4d0e386829c74a573570d59237ae4cbe4bbe2a84`.
+- Exact-head GitHub Actions run #406 / ID `48844015349` completed SUCCESS on that commit:
+  - `:app:testDebugUnitTest`: BUILD SUCCESSFUL.
+  - `:app:assembleDebug`: BUILD SUCCESSFUL.
+  - Release-manifest preparation: completed successfully.
+  - Artifact upload: successful.
+  - Public release publication: SKIPPED as expected for this feature branch.
+- Artifact ID `16554094409`, name `odin-android-apk`, size 928,634 bytes; ZIP SHA-256 `5b1f06eb2b2b0c1e7f425614f76c1be45679bd8d6893e1db3fd484fc64095d51`.
+- Extracted APK: `/mnt/data/odin-0.6.40.apk`, size 936,403 bytes; SHA-256 `a54cb91446280f41f75a9fef0d4616d7cf1c9146f159d5fe4852fb40337cff27`. Build configuration identifies package `org.hermes.bridge.v2`, versionName `0.6.40`, versionCode `75`.
+- PR #2 remains OPEN, DRAFT, UNMERGED; mergeability is still reported false. No merge or public release was performed.
+- No tablet action or setting was changed. The previous physical-device pending action remains untouched until this build is installed and the exact context handoff control is encountered. This is BUILD VERIFIED and AUTOMATED-TEST VERIFIED, not PHYSICAL-DEVICE VERIFIED.
+- Scope boundary: this specifically unblocks a future explicit context handoff when one submitted UNCERTAIN action occupies the active slot. It does not declare that action delivered, automatically recover it, or allow ordinary new actions to bypass a pending action. A second unresolved archive remains fail-closed.
+- Next step: install Odin 0.6.40 on the tablet, then provide fresh diagnostics after the context-limit control is encountered. Confirm that the old action appears as quarantined UNCERTAIN with its result preserved, and that the new-chat continuation is staged/sent through the normal verification pipeline. Do not manually resend the old 3,847-character result.
