@@ -86,31 +86,73 @@ class StagedApkCleanupTest {
     }
 
     @Test
-    fun preservesMetadataWhenFileDeletionFails() {
+    fun doesNotClearMetadataWhenFileDeletionFails() {
         var deleteAttempted = false
-        val result = deleteStagedApkIfSafe(
+        var metadataCleared = false
+        val result = cleanupStagedApkIfSafe(
             snapshot(),
-            "org.hermes.bridge.v2"
-        ) {
-            deleteAttempted = true
-            false
-        }
+            "org.hermes.bridge.v2",
+            deleteFile = {
+                deleteAttempted = true
+                false
+            },
+            clearMetadata = { metadataCleared = true }
+        )
         assertTrue(deleteAttempted)
+        assertFalse(metadataCleared)
         assertFalse(result)
     }
 
     @Test
-    fun doesNotAttemptDeletionWhenEligibilityChecksFail() {
+    fun doesNotDeleteOrClearMetadataWhenEligibilityChecksFail() {
         var deleteAttempted = false
-        val result = deleteStagedApkIfSafe(
+        var metadataCleared = false
+        val result = cleanupStagedApkIfSafe(
             snapshot(packageName = "wrong.package"),
-            "org.hermes.bridge.v2"
-        ) {
-            deleteAttempted = true
-            true
-        }
+            "org.hermes.bridge.v2",
+            deleteFile = {
+                deleteAttempted = true
+                true
+            },
+            clearMetadata = { metadataCleared = true }
+        )
         assertFalse(deleteAttempted)
+        assertFalse(metadataCleared)
         assertFalse(result)
+    }
+
+    @Test
+    fun clearsMetadataOnlyAfterSuccessfulFileDeletion() {
+        var deleteAttempted = false
+        var metadataCleared = false
+        val result = cleanupStagedApkIfSafe(
+            snapshot(),
+            "org.hermes.bridge.v2",
+            deleteFile = {
+                deleteAttempted = true
+                true
+            },
+            clearMetadata = { metadataCleared = true }
+        )
+        assertTrue(deleteAttempted)
+        assertTrue(metadataCleared)
+        assertTrue(result)
+    }
+
+    @Test
+    fun clearsOnlyMetadataWhenCanonicalFileIsAlreadyMissing() {
+        var deleteAttempted = false
+        var metadataCleared = false
+        val result = cleanupStagedApkIfSafe(
+            snapshot(fileExists = false, packageName = null, apkCode = null,
+                storedHash = null, actualHash = null),
+            "org.hermes.bridge.v2",
+            deleteFile = { deleteAttempted = true; true },
+            clearMetadata = { metadataCleared = true }
+        )
+        assertFalse(deleteAttempted)
+        assertTrue(metadataCleared)
+        assertTrue(result)
     }
 
     @Test
