@@ -617,6 +617,21 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 if (pendingId != null && prefs.getLong("pending_action_detected_time", 0L) > 0L)
                     System.currentTimeMillis() - prefs.getLong("pending_action_detected_time", 0L) else -1L
             ).append('\n')
+            append("Pending action verification state: ").append(
+                if (pendingId != null) prefs.getString("pending_action_verification_state", "unset") else "none"
+            ).append('\n')
+            append("Pending action submit age ms: ").append(
+                if (pendingId != null && prefs.getLong("pending_action_submit_time", 0L) > 0L)
+                    System.currentTimeMillis() - prefs.getLong("pending_action_submit_time", 0L) else -1L
+            ).append('\n')
+            append("Pending action retry count: ").append(
+                if (pendingId != null) prefs.getInt("pending_action_retry_count", 0) else 0
+            ).append('\n')
+            append("Pending result saved: ").append(
+                pendingId != null && prefs.getString("pending_action_result", null) != null
+            ).append(" (chars=").append(
+                if (pendingId != null) prefs.getString("pending_action_result", null)?.length ?: 0 else 0
+            ).append(")\\n")
             append("Last send attempt age ms: ").append(
                 if (pendingId != null && prefs.getLong("pending_action_last_attempt", 0L) > 0L)
                     System.currentTimeMillis() - prefs.getLong("pending_action_last_attempt", 0L) else -1L
@@ -1505,6 +1520,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         edit.remove("pending_action_id").remove("pending_action_result")
             .remove("pending_action_tool").remove("pending_action_stage").remove("pending_action_submit_time")
+            .remove("pending_action_verification_state").remove("pending_action_retry_count")
             .remove("pending_action_last_attempt")
             .remove("pending_action_detected_time")
             .putBoolean("context_handoff_pending", false)
