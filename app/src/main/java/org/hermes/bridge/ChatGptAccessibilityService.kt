@@ -22,6 +22,18 @@ import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 
+internal object ContextContinuePolicy {
+    fun isExactControlLabel(text: String?, contentDescription: String?): Boolean =
+        text.orEmpty().trim().equals("Continue in a new chat", ignoreCase = true) ||
+            contentDescription.orEmpty().trim().equals("Continue in a new chat", ignoreCase = true)
+
+    fun canAttempt(
+        alreadyAttempted: Boolean,
+        hasPendingAction: Boolean,
+        assistantGenerating: Boolean
+    ): Boolean = !alreadyAttempted && !hasPendingAction && !assistantGenerating
+}
+
 class ChatGptAccessibilityService : AccessibilityService() {
     private data class SendTargetCandidate(
         val node: AccessibilityNodeInfo,
@@ -447,15 +459,17 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 CHATGPT_PACKAGE, "exact_phrase_in_visible_tree=true")
             prefs.edit().putBoolean("context_limit_notice_logged", true).apply()
         }
-        if (prefs.getBoolean("context_continue_clicked", false)) return
-        if (!prefs.getString("pending_action_id", null).isNullOrBlank()) {
-            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
-                CHATGPT_PACKAGE, "reason=PENDING_ODIN_ACTION")
-            return
-        }
-        if (isAssistantGenerating()) {
-            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
-                CHATGPT_PACKAGE, "reason=ASSISTANT_GENERATING")
+        if (!ContextContinuePolicy.canAttempt(
+                alreadyAttempted = prefs.getBoolean("context_continue_clicked", false),
+                hasPendingAction = !prefs.getString("pending_action_id", null).isNullOrBlank(),
+                assistantGenerating = isAssistantGenerating()
+            )) {
+            if (!prefs.getBoolean("context_continue_clicked", false)) {
+                val reason = if (!prefs.getString("pending_action_id", null).isNullOrBlank())
+                    "PENDING_ODIN_ACTION" else "ASSISTANT_GENERATING"
+                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
+                    CHATGPT_PACKAGE, "reason=" + reason)
+            }
             return
         }
 
@@ -478,8 +492,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 if (node.packageName?.toString() != CHATGPT_PACKAGE) continue
                 val text = node.text?.toString().orEmpty().trim()
                 val description = node.contentDescription?.toString().orEmpty().trim()
-                val exactLabel = text.equals("Continue in a new chat", ignoreCase = true) ||
-                    description.equals("Continue in a new chat", ignoreCase = true)
+                val exactLabel = ContextContinuePolicy.isExactControlLabel(text, description)
                 if (exactLabel && node.isVisibleToUser && node.isEnabled && !node.isEditable) {
                     val targetAndDepth = if (node.isClickable) node to 0
                         else findClickableAncestor(node, 2, "continue in a new chat")
