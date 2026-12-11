@@ -98,3 +98,8 @@ Build the device-side tool layer as a small typed registry around the existing s
 - Updated fragment scanning to prefer the longest bounded window and require the request ID to end at the target field, closing marker, or window end. This keeps split IDs intact and separates the optional target.
 - Hardened registry parsing so a malformed `target=` field cannot be silently ignored by backtracking.
 - Existing split-marker recovery regression tests remain part of the full suite.
+
+
+### Source review correction
+- Corrected a duplicate optional-target group introduced while tightening the registry regex. The registry now has one target capture and explicitly rejects an unparsed second/malformed `target=` field.
+- Corrected the fragment-parser comment to match its longest-window scan.
