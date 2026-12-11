@@ -41,7 +41,7 @@ class MainActivity : Activity() {
             setPadding(28, 28, 28, 28)
         }
         val title = TextView(this).apply {
-            text = "Odin 0.6.20"
+            text = installedOdinVersionLabel(this@MainActivity)
             textSize = 22f
         }
         status = TextView(this).apply { textSize = 16f; setPadding(0, 18, 0, 12) }
@@ -268,6 +268,7 @@ class MainActivity : Activity() {
         val lastChatGpt = prefs.getLong("last_chatgpt_event_time", 0L)
         val lastOther = prefs.getLong("last_other_event_time", 0L)
         eventSummary.text = buildString {
+            appendLine("Installed app version: ").append(installedOdinVersionLabel(this@MainActivity))
             appendLine("Service enabled in Android settings: ").append(if (enabled) "YES" else "NO")
             appendLine("Monitoring: ").append(if (paused) "PAUSED (events are not processed)" else "RUNNING")
             appendLine("Keep screen awake: ").append(if (enabled && !paused) "ON while Odin screen is visible" else "OFF")
@@ -321,7 +322,7 @@ class MainActivity : Activity() {
     private fun copyAllLogs() {
         val prefs = getSharedPreferences(ChatGptAccessibilityService.PREFS_NAME, MODE_PRIVATE)
         val log = buildString {
-            appendLine("Odin 0.6.20")
+            appendLine(installedOdinVersionLabel(this@MainActivity))
             appendLine()
             appendLine("=== Background and event summary ===")
             appendLine(eventSummary.text)

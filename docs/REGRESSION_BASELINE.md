@@ -1,8 +1,8 @@
 # Odin regression baseline
 
 Last updated: 2026-12-11
-Baseline release under investigation: Odin 0.6.19 (versionCode 54)
-Next candidate: Odin 0.6.20 (versionCode 55)
+Baseline release under investigation: Odin 0.6.20 (versionCode 55)
+Next candidate: Odin 0.6.21 (versionCode 56)
 
 ## Why this record exists
 
@@ -69,6 +69,42 @@ an optional target ID followed a fragment-split action ID. That attempt failed
 at the unit-test gate and did not publish an APK. The parser was tightened to
 preserve fragment boundaries, require an ID/target boundary, and search only
 bounded adjacent-fragment windows before retrying the build.
+
+
+## 0.6.20 no-response follow-up and 0.6.21 diagnostic version identity
+
+The user confirmed Odin 0.6.20 is installed and reported no response to
+DIAGNOSTICS request `odin-post-0620-diagnostics-001`. No device-side report
+was returned. The first failed action-lifecycle stage remains UNKNOWN.
+
+Source inspection at commit `84304a66590e4ecc525c962ebd7784cf61b3cbcd`
+establishes these conditional behaviors:
+
+- The standard action path checks for a different pending action before
+  executing a new DEVICE_TIME, DEVICE_STATUS, or DIAGNOSTICS action. If one
+  exists, it records `ACTION_WAITING_FOR_PENDING_ACTION` and returns.
+- The service's startup recovery handles `SETTING_DRAFT`; it does not clear
+  a `SEND_ATTEMPTED` / `UNCERTAIN` action simply because the app was updated.
+- Pending-action verification clears the record only when the composer is
+  empty and the exact saved result is visible outside the composer.
+- The prior 0.6.18 diagnostic report showed pending action
+  `post-recovery-check-062` at `SEND_ATTEMPTED` / `UNCERTAIN`. Because the
+  app uses the same application ID across these releases, persisted state is
+  possible. However, its presence on the current 0.6.20 installation has NOT
+  been confirmed. It is therefore a conditional explanation, not a diagnosis.
+- The DIAGNOSTICS action itself uses the same standard pending-action gate;
+  it does not bypass an existing pending record.
+
+The 0.6.20 DIAGNOSTICS payload did not include installed app version metadata.
+MainActivity also hardcoded 0.6.20 in its title and copied-log header.
+
+Odin 0.6.21 adds a shared PackageManager-based version label containing the
+installed `versionName` and `versionCode` to the DIAGNOSTICS response, the
+MainActivity diagnostic summary/title, and copied diagnostic logs. Lookup
+failure is reported as unknown rather than preventing diagnostics. This is
+diagnostic observability only; it does not alter action detection, pending
+recovery, sending, or delivery verification and is not claimed to fix the
+no-response issue.
 
 ## Regression invariants
 

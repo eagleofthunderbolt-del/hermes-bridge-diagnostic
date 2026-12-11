@@ -620,7 +620,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
             .sumOf { key -> prefs.getString(key, "").orEmpty().toByteArray(Charsets.UTF_8).size }
         val pendingId = prefs.getString("pending_action_id", null)
         val report = buildString {
-            append("Odin diagnostics\n")
+            append(installedOdinVersionLabel(this@ChatGptAccessibilityService)).append(" diagnostics\n")
             append("Snapshot note: this report is assembled before its own message is delivered; its own delivery events appear in the next report.\n")
             append("Heartbeat enabled: ").append(prefs.getBoolean("heartbeat_enabled", false)).append('\n')
             append("Heartbeat due: ").append(prefs.getBoolean("heartbeat_due", false)).append('\n')
