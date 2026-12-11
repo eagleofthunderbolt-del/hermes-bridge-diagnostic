@@ -120,3 +120,23 @@ class SendCandidateSelectorTest {
         )
     }
 }
+
+
+class ContextContinuePolicyTest {
+    @Test
+    fun acceptsOnlyExactVisibleControlLabels() {
+        assertTrue(ContextContinuePolicy.isExactControlLabel("Continue in a new chat", null))
+        assertTrue(ContextContinuePolicy.isExactControlLabel(null, "Continue in a new chat"))
+        assertFalse(ContextContinuePolicy.isExactControlLabel("Continue in a new chat later", null))
+        assertFalse(ContextContinuePolicy.isExactControlLabel("Old message: Continue in a new chat", null))
+        assertFalse(ContextContinuePolicy.isExactControlLabel(null, null))
+    }
+
+    @Test
+    fun defersWhenAttemptedActionPendingOrAssistantGenerating() {
+        assertTrue(ContextContinuePolicy.canAttempt(false, false, false))
+        assertFalse(ContextContinuePolicy.canAttempt(true, false, false))
+        assertFalse(ContextContinuePolicy.canAttempt(false, true, false))
+        assertFalse(ContextContinuePolicy.canAttempt(false, false, true))
+    }
+}
