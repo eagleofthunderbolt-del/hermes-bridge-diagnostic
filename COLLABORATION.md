@@ -154,3 +154,15 @@ This file is the sole location for future ODIN collaboration and work logs.
 - This is a review finding, not an implementation: no registry source/test files were changed by this reviewer. The UI source compiled in the run, but unit tests failed and no APK was produced.
 - Current branch had advanced to `7102d9eb3f72ea66f80ed56d471192930c78f4f3` after the tested commit, with only a collaboration-log update; the registry source remained unchanged at the inspected checkpoint.
 - Next action: the registry implementer should apply the token-boundary correction, add/retain the focused assertions, and rerun the full CI workflow on the exact new head. The ODIN UI/branding changes remain included in the branch but are not yet build-verified.
+
+
+### 2026-12-11 — Odin 0.6.33 CI failure localized; parser boundary correction present
+
+- Manual workflow run #329 / ID 48819610139 checked out commit 5bf3dca8c3b5b607b3b6715a9de8866ba2f27d46 on the active candidate branch.
+- Build evidence: Gradle/JDK setup and application source compilation completed. Unit tests reported 51 completed, 2 failed. Failures were in OdinToolRegistryTest: rejectsUnknownToolsAndMalformedIdentifiers (line 35) and acceptsBoundedIdsAndRejectsOversizedIds (line 49). APK build, manifest preparation, and artifact upload were skipped.
+- Failure localized to OdinToolRegistry parser matching a valid-looking prefix of malformed or oversized IDs because the regex lacked a token boundary.
+- A later branch commit c9532652c6ce2a8b8cfb416a0a82476291829990 adds negative lookaheads after request and target IDs, preventing continuation by alphanumeric, underscore, hyphen, or dot characters. Source inspection confirms the correction is present in the current branch; the failing tests have not yet been rerun against it.
+- Run #320 / ID 48819259333 was cancelled by workflow concurrency before a usable test/build result; it is not evidence of success or failure.
+- Notification diagnostics implementation remains present at Odin 0.6.33 / versionCode 68. The added cooldown-policy test compiled in run #329; no APK was produced.
+- Evidence: source correction PRESENT; previous CI AUTOMATED-TEST FAILED for the parser cases; current corrected branch AUTOMATED-TEST UNVERIFIED; BUILD UNVERIFIED; physical notification behavior UNVERIFIED.
+- Next step: trigger and monitor a new complete workflow against the corrected branch head. Do not offer an APK unless tests, build, and artifact metadata all pass.
