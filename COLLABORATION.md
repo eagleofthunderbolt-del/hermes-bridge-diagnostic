@@ -2501,3 +2501,27 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Log-only commit `89a0020add7f60e39f1908ceb37e44183542f139` triggered workflow run #388 / ID `48834592247`; completed SUCCESS. Unit tests, APK build, manifest preparation, and artifact upload PASS; release publication SKIPPED.
 - Log-sync artifact ID `16550776347`, 923,423 bytes, SHA-256 `ad8b2c20b0d0e0b054594f561c4c3825a63646c95805aa202104f2c93e703ffb`. This is a log-only validation artifact; authoritative source commit and distributable APK remain run #384 / artifact `16550590944` / APK SHA-256 `4741ba9ae350d073df8edcfc0a45c1a066eed3d295ca69738d14c593c75af77e`.
 - No source, version, device, or release changes in this log-only commit.
+
+
+### 2026-12-11 — ODIN 0.6.36 device report: blocked context-resume retry loop diagnosed and guarded
+
+- Mode override re-read from Mempipe `Odin/MODE_OVERRIDE.md` (resource_version 5550): SUPERVISED. The root `COLLABORATION.md` was fetched before repository inspection. This remains the sole ODIN work log.
+- User supplied physical-device diagnostics for Odin 0.6.36 / versionCode 71. Accessibility service and monitoring were active; notification listener was connected. Pending action was `resume-odin-1797007643221`, tool `CONTEXT_RESUME`, stage `DRAFT_SET`, verification state `BLOCKED_BY_USER_DRAFT`, retry count 10, saved result 3,847 characters, composer empty, exact result not present, and no submit timestamp. The last 20 action-history entries show repeated attempts about every 30 seconds; several reported `CHATGPT_ROOT_UNAVAILABLE` and the others reported `COMPOSER_EMPTY_AWAITING_VERIFICATION`. This is evidence of an unresolved pending action, not successful delivery.
+- Source diagnosis at the exact installed-source ancestor `2616ef4c9faeb6c19d204189ff81f3b3c9ef0c9a` (current PR branch head before this fix `f12bdbbf2bd24538b98533a515f126944153529b`; comparison showed only collaboration-log changes after the installed source):
+  - `attemptPendingSend` and `schedulePendingSend` gated only on `DRAFT_SET`, ignoring a stale `BLOCKED_BY_USER_DRAFT` verification state. The contradictory state therefore continued to schedule retries even though the saved result was not in the composer.
+  - `recoverBlockedPendingDraft` handled only stage `BLOCKED_USER_DRAFT`, so it did not reconcile the observed `DRAFT_SET` + `BLOCKED_BY_USER_DRAFT` state.
+  - Context-handoff completion changed the stage to `DRAFT_SET` without clearing stale verification/retry metadata.
+  - The recovery routine read the composer, then used a fresh composer reference without checking its current text again before `ACTION_SET_TEXT`; a user draft typed during that interval could have been overwritten.
+- Implemented a narrow recovery correction:
+  - Added `PendingActionRecoveryPolicy`: blocked or uncertain verification states cannot enter the send scheduler or sender.
+  - Recovery now recognizes the inconsistent `DRAFT_SET` + `BLOCKED_BY_USER_DRAFT` state only when there is no recorded submit timestamp. It proceeds only if the composer already contains the exact saved result or is empty.
+  - The fresh composer is re-read immediately before insertion. If an unrelated draft appeared, the pending result stays saved and the user draft remains untouched.
+  - Successful safe restoration clears stale verification/retry/last-attempt metadata before the existing positively-labelled Send and delivery-verification pipeline resumes.
+  - Context-handoff completion resets stale send metadata for the not-yet-submitted continuation. Service reconnect also invokes the blocked-draft recovery check.
+  - Added five focused policy tests covering blocked-state recovery, stale state, submit/uncertain refusal, ordinary draft refusal, and scheduler gates.
+- Source changes:
+  - `e1d99544158652ee3bfb2d460d6414b8e0ef4d0c`: accessibility recovery and send-state guards.
+  - `6f24b0d2264c023d059ca84e891b801ae6c2be10`: recovery policy.
+  - `664d76d1e66a36bab4c2f21588c5c5983a13d0e1`: focused tests.
+  - `bb06cc403d3632a020d5ed6e8c4e05e81de65711`: version bump to Odin 0.6.37 / versionCode 72.
+- Exact-head CI is now being triggered by this collaboration-log synchronization commit. Unit tests, APK build, artifact identity/hash, and physical-device recovery remain PENDING. No APK has been offered, no public release or merge occurred, and no device state was changed. The 3,847-character saved continuation remains pending on the tablet until a verified build is installed and the device lifecycle is observed.
