@@ -50,3 +50,12 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Current known state carried forward for continuity: Odin 0.6.32 / versionCode 67; GitHub Actions run #297 / ID `48814702199` SUCCESS; unit tests, APK build, signed manifest preparation, and artifact upload passed; public release was skipped for the PR event; artifact ID `16537769381`; APK SHA-256 `0d030a737a480cec1db01691b85aabd59e865cdc15e12462f5ad825cacbe4f9a`.
 - Notification listener physical-device permission grant and alert delivery remain UNVERIFIED. The listener only classifies explicit error phrases in ChatGPT notifications and cannot detect silent hangs or failures that produce no notification.
 - Result: SINGLE-LOGGING-DESTINATION RULE RECORDED. Future ODIN logs belong only in this file.
+
+
+### 2026-12-11 — User reports Odin 0.6.32 installed
+
+- User report: “Installed”. Interpreted as the 0.6.32 APK installation, but exact installed version/build is not independently verified yet.
+- No notification-access permission state, ChatGPT notification setting, listener connection, received notification, or local Odin alert has been evidenced yet.
+- Evidence classification: installation is USER-REPORTED; notification-monitor operation remains UNVERIFIED.
+- Next device check: confirm Android Notification access is enabled for Odin (Settings → Apps → Special access → Notification access → Odin ChatGPT Notification Monitor) and ChatGPT notifications are enabled. Then provide a DIAGNOSTICS report and report whether an ordinary ChatGPT notification causes any Odin alert. Do not manufacture a failure or intentionally disrupt connectivity.
+- Scope reminder: 0.6.32 only detects allowlisted explicit error phrases present in ChatGPT notifications; it cannot detect silent hangs or failures that generate no notification.
