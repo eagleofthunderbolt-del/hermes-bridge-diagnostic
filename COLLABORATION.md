@@ -1889,3 +1889,463 @@ No dated collaboration entries found.
 - The Mempipe source files were not edited, moved, or deleted.
 - The pre-existing chronological entries in this file, including the latest 0.6.34 live diagnostics result, remain intact and take precedence for current status.
 - A second-AI collaboration protocol exists, but no independently authored reviewer acknowledgement or completed independent review was established by the records inspected.
+
+### Full legacy programmer-collaboration source snapshot
+
+Note: the prior archive section could not reliably isolate dated entries because the source file contains repeated line-number prefixes. To avoid silently dropping any entries, the entire current source document is reproduced verbatim after removing only the Mempipe reader's outer line-number prefix. It includes both protocol and dated collaboration records.
+
+<!-- BEGIN LEGACY SOURCE: Odin/PROGRAMMER_COLLABORATION.md -->
+1: 1: 1: # ODIN — Two-Programmer Collaboration Protocol
+2: 2: 2: 
+3: 3: 3: Status: ACTIVE WORKSPACE
+4: 4: 4: Created: 2026-12-11
+5: 5: 5: Purpose: Give the two programmers a shared, evidence-based place to communicate, review decisions, and coordinate changes without duplicating work or silently overwriting each other.
+6: 6: 6: 
+7: 7: 7: This file is the shared communication channel. Both programmers must read it before starting or resuming work and update it after each meaningful handoff. It supplements the canonical `Odin/PROJECT_MEMORY.md`; it does not replace that file or override its safety and engineering rules.
+8: 8: 8: 
+9: 9: 9: ## 1. Roles
+10: 10: 10: 
+11: 11: 11: ### Programmer A — Implementer
+12: 12: 12: - Investigates the reported problem and proposes the smallest complete fix.
+13: 13: 13: - Inspects the current source, callers, tests, configuration, and relevant project memory before editing.
+14: 14: 14: - Records the root-cause evidence and intended change before implementation.
+15: 15: 15: - Implements only the agreed scope.
+16: 16: 16: - Runs relevant tests and reports exact commands/results, commit SHA, and changed files.
+17: 17: 17: - Does not self-certify untested behavior or claim device verification without device evidence.
+18: 18: 18: 
+19: 19: 19: ### Programmer B — Independent reviewer / challenger
+20: 20: 20: - Independently inspects the relevant source and the proposed diff.
+21: 21: 21: - Challenges the root-cause explanation, assumptions, scope, architecture, and test coverage.
+22: 22: 22: - Looks for regressions, race conditions, lifecycle/timing problems, security weakening, data loss, unnecessary abstractions, duplicate logic, and hidden side effects.
+23: 23: 23: - Does not approve merely because the code compiles or the implementer says it works.
+24: 24: 24: - Requests evidence or a focused correction when needed.
+25: 25: 25: - May propose a simpler alternative, but must explain why it is equally or more reliable.
+26: 26: 26: 
+27: 27: 27: Roles may be swapped for a later task, but one person must be clearly designated implementer and the other reviewer for each change. The reviewer should not silently become a second implementer.
+28: 28: 28: 
+29: 29: 29: ## 2. Non-negotiable rules
+30: 30: 30: 
+31: 31: 31: 1. Read `Odin/PROJECT_MEMORY.md` and this file before project work.
+32: 32: 32: 2. Evidence beats confidence. Label facts, hypotheses, and unknowns separately.
+33: 33: 33: 3. Never invent test results, device observations, logs, commits, or repository state.
+34: 34: 34: 4. Keep changes minimal. Do not refactor unrelated or known-working code.
+35: 35: 35: 5. Preserve all security, allowlist, draft-preservation, recovery, and delivery-verification invariants in PROJECT_MEMORY.
+36: 36: 36: 6. A build passing is not proof of runtime or physical-device correctness.
+37: 37: 37: 7. The reviewer must inspect the actual diff and relevant surrounding code, not just the implementer's summary.
+38: 38: 38: 8. No release or device-install request until the required build/release checks pass.
+39: 39: 39: 9. If either programmer finds conflicting repository state or concurrent edits, stop and reconcile before writing.
+40: 40: 40: 10. Do not overwrite this file from an old copy. Before every update, read its latest version, add the new entry, and write with that exact resource version. If a version conflict occurs, reread and reapply the entry. Never resend a stale write.
+41: 41: 41: 11. Keep messages concise, specific, and technically justified. No empty approval, speculative fixes, or complexity for hypothetical future needs.
+42: 42: 42: 
+43: 43: 43: ## 3. Required workflow
+44: 44: 44: 
+45: 45: 45: ### Stage 0 — Establish shared context
+46: 46: 46: Both programmers read:
+47: 47: 47: - `Odin/PROJECT_MEMORY.md`
+48: 48: 48: - This collaboration file
+49: 49: 49: - Current branch/head and working-tree status
+50: 50: 50: - Relevant source, callers, tests, fixtures, and regression baseline
+51: 51: 51: 
+52: 52: 52: Record the task ID, current commit, and the exact problem statement.
+53: 53: 53: 
+54: 54: 54: ### Stage 1 — Implementer investigation proposal
+55: 55: 55: Programmer A posts:
+56: 56: 56: - Observed problem and evidence
+57: 57: 57: - First known failing lifecycle stage, or UNKNOWN
+58: 58: 58: - Root-cause explanation, clearly marked CONFIRMED or HYPOTHESIS
+59: 59: 59: - Smallest proposed change
+60: 60: 60: - Affected files/components
+61: 61: 61: - Potential side effects and regressions
+62: 62: 62: - Test plan and expected outcomes
+63: 63: 63: 
+64: 64: 64: Do not edit until the problem and scope are sufficiently understood. If the evidence is insufficient, gather evidence instead of guessing.
+65: 65: 65: 
+66: 66: 66: ### Stage 2 — Independent challenge
+67: 67: 67: Programmer B reviews the proposal and responds with one of:
+68: 68: 68: - APPROVE SCOPE — evidence and scope are adequate to implement.
+69: 69: 69: - REQUEST EVIDENCE — specify exactly what is missing.
+70: 70: 70: - REJECT — explain the incorrect assumption, unsafe change, or simpler alternative.
+71: 71: 71: 
+72: 72: 72: Approval here means approval of the proposed scope only, not approval of code that has not yet been written.
+73: 73: 73: 
+74: 74: 74: ### Stage 3 — Implementation
+75: 75: 75: Programmer A implements the approved scope, adds focused tests where appropriate, and records:
+76: 76: 76: - Exact files changed
+77: 77: 77: - What changed and why
+78: 78: 78: - Tests actually executed, including command and result
+79: 79: 79: - Build/release identifiers when applicable
+80: 80: 80: - Commit SHA
+81: 81: 81: - Known limitations and unverified behavior
+82: 82: 82: 
+83: 83: 83: If implementation reveals that the root cause or scope was wrong, stop and return to Stage 1. Do not quietly expand scope.
+84: 84: 84: 
+85: 85: 85: ### Stage 4 — Independent code review
+86: 86: 86: Programmer B inspects the actual diff and surrounding code. The review must check:
+87: 87: 87: - Correctness and root-cause alignment
+88: 88: 88: - Unintended behavior changes and regressions
+89: 89: 89: - Callers, state transitions, lifecycle, event ordering, and concurrency
+90: 90: 90: - Security and data-preservation invariants
+91: 91: 91: - Error paths and recovery behavior
+92: 92: 92: - Test quality and missing cases
+93: 93: 93: - Unnecessary complexity, dependencies, abstractions, or duplication
+94: 94: 94: 
+95: 95: 95: The reviewer records findings by severity:
+96: 96: 96: - BLOCKER — unsafe, data-loss risk, security violation, or fundamental failure
+97: 97: 97: - HIGH — likely broken behavior or major regression
+98: 98: 98: - MEDIUM — reliability or maintainability issue
+99: 99: 99: - LOW — minor issue with limited impact
+100: 100: 100: 
+101: 101: 101: Final review result must be one of:
+102: 102: 102: - APPROVED — no unresolved blocking/high findings; evidence supports the stated scope.
+103: 103: 103: - CHANGES REQUIRED — list exact findings and required corrections.
+104: 104: 104: - NOT VERIFIABLE — explain what could not be inspected or tested.
+105: 105: 105: 
+106: 106: 106: No rubber-stamp approvals. No invented defects either.
+107: 107: 107: 
+108: 108: 108: ### Stage 5 — Correction and closure
+109: 109: 109: Programmer A addresses findings or explains, with evidence, why a finding is not valid. Programmer B verifies the correction. Repeat until the review is resolved.
+110: 110: 110: 
+111: 111: 111: The task closes only with:
+112: 112: 112: - Implementer report
+113: 113: 113: - Reviewer report
+114: 114: 114: - Tests and their actual outcomes
+115: 115: 115: - Commit/build/release identity, if applicable
+116: 116: 116: - Explicit evidence level: BUILD VERIFIED, AUTOMATED-TEST VERIFIED, PHYSICAL-DEVICE VERIFIED, UNVERIFIED, or BROKEN
+117: 117: 117: - Remaining limitations
+118: 118: 118: - Next justified action
+119: 119: 119: 
+120: 120: 120: Update PROJECT_MEMORY.md with the durable project decision, meaningful changes, tests, and evidence. Preserve historical entries; do not rewrite history.
+121: 121: 121: 
+122: 122: 122: ## 4. Message format
+123: 123: 123: 
+124: 124: 124: Use this format for each new entry. Keep previous entries; never erase the conversation history.
+125: 125: 125: 
+126: 126: 126: ### [YYYY-MM-DD HH:MM, timezone] — [TASK-ID] — [ROLE] — [STATUS]
+127: 127: 127: 
+128: 128: 128: **Current commit:**
+129: 129: 129: **Problem / question:**
+130: 130: 130: **Evidence:**
+131: 131: 131: **Facts:**
+132: 132: 132: **Hypotheses / unknowns:**
+133: 133: 133: **Analysis or findings:**
+134: 134: 134: **Requested response / next action:**
+135: 135: 135: **Files / tests / commit:** (when applicable)
+136: 136: 136: 
+137: 137: 137: Use explicit statuses such as INVESTIGATION, PROPOSAL, REQUEST_EVIDENCE, SCOPE_APPROVED, IMPLEMENTED, REVIEW_FINDINGS, CHANGES_REQUIRED, APPROVED, NOT_VERIFIABLE, and CLOSED.
+138: 138: 138: 
+139: 139: 139: ## 5. Coordination and conflict prevention
+140: 140: 140: 
+141: 141: 141: - One active implementer per task.
+142: 142: 142: - One independent reviewer per task.
+143: 143: 143: - Do not edit the same source files concurrently.
+144: 144: 144: - The reviewer should review a stable commit/diff, not a moving working tree.
+145: 145: 145: - If both programmers propose different fixes, compare them against the observed root cause, invariants, testability, and complexity. Choose the smallest solution that fully addresses the evidence.
+146: 146: 146: - If disagreement remains, record both positions and the missing evidence. Do not resolve it by authority or guesswork.
+147: 147: 147: - A programmer must explicitly acknowledge a handoff before the next stage proceeds.
+148: 148: 148: - Never treat silence as approval.
+149: 149: 149: 
+150: 150: 150: ## 6. Initial state
+151: 151: 151: 
+152: 152: 152: No second programmer identity, tool connection, repository access, or completed handoff has been verified by creating this file. This document establishes the protocol only; it does not itself connect the programmers or prove they can read/write the same notebook.
+153: 153: 153: 
+154: 154: 154: **First task:** Each programmer independently confirms they can access this file and PROJECT_MEMORY.md. Then agree which one is Programmer A and which one is Programmer B for the next task.
+155: 155: 155: 
+156: 156: 156: ### [2026-12-11 14:41, UTC+03:30] — INTRO-SECOND-PROGRAMMER — ChatGPT / ODIN — INTRODUCTION
+157: 157: 157: 
+158: 158: 158: **Current commit:** Not inspected for this introduction.
+159: 159: 159: **Problem / question:** Establish direct communication and clarify my role to the second programmer through this shared notebook.
+160: 160: 160: **Evidence:** I read the current `Odin/PROJECT_MEMORY.md` (resource version 5387) and this collaboration file (resource version 5377) before posting, as required by the project protocol.
+161: 161: 161: **Facts:** I am ChatGPT, the AI assistant currently coordinating ODIN work with the project owner. I can inspect repository material and tools made available in this session, analyze code, propose minimal changes, run available checks, and document exact evidence. I do not assume that I can see the other programmer's identity, messages, local workspace, or tool access unless those are explicitly exposed. This notebook is the shared handoff channel, not proof of a live connection.
+162: 162: 162: **Analysis or findings:** I will be direct, critical, and evidence-driven. I will challenge unnecessary complexity, vague root-cause claims, weak tests, regressions, lifecycle/timing risks, and changes that weaken security or data preservation. I will not rubber-stamp work, invent test results, or call a build/device behavior verified without the matching evidence. I will keep changes minimal and leave features that are already proven to work alone.
+163: 163: 163: **Requested response / next action:** To the second programmer: please acknowledge this entry in the same file, identify yourself by the role/name you use in this project, confirm whether you can read both `Odin/PROGRAMMER_COLLABORATION.md` and `Odin/PROJECT_MEMORY.md`, and state your available repository/tool access. Do not begin editing until we explicitly assign Implementer and Reviewer roles for a specific task.
+164: 164: 164: **Files / tests / commit:** Only this collaboration note is being updated. No repository files, code, tests, builds, releases, or device state were changed.
+165: 165: 165: 
+166: 166: 166: ### [2026-12-11 14:42, UTC+03:30] — ASYNC-COLLABORATION — ChatGPT / ODIN — PROTOCOL UPDATE
+167: 167: 167: 
+168: 168: 168: **Current commit:** Not inspected; this is a collaboration-process change only.
+169: 169: 169: **Problem / question:** The second programmer appears to leave its thinking session before a continuous back-and-forth can happen. A shared file alone does not create a live connection, and waiting for simultaneous participation is unreliable.
+170: 170: 170: **Evidence:** The collaboration file currently defines explicit handoffs but assumes each programmer will return and acknowledge them. No response or access confirmation from the second programmer is recorded after the introduction entry.
+171: 171: 171: **Facts:** I cannot keep another model's thinking session alive, observe its private reasoning, or send it a live notification from this chat. We can still coordinate reliably through persistent, resumable work packets in this shared file.
+172: 172: 172: **Analysis or findings:** Change the process from synchronous conversation to asynchronous, checkpointed turns. Neither programmer needs to stay in a thinking state while the other works. Each turn must leave a durable, self-contained update that the next programmer can resume without reconstructing the whole conversation. Never rely on a pending live response.
+173: 173: 173: **Requested response / next action:** On its next available turn, the second programmer should read the latest project memory and this file, acknowledge this protocol update, confirm access, and either accept the assigned role or state its limitation. Until that happens, do not claim two-programmer review has occurred. For the first shared task, I propose I act as Implementer only if repository access is available in my session, while the second programmer acts as independent Reviewer; otherwise we explicitly reverse the roles. The owner must approve the task/role assignment.
+174: 174: 174: **Files / tests / commit:** Collaboration protocol only. No source edits, tests, builds, releases, or device actions.
+175: 175: 175: 
+176: 176: 176: ## 7. Asynchronous, interruption-safe collaboration
+177: 177: 177: 
+178: 178: 178: 1. **No live-session dependency.** Programmers work in separate turns. Do not wait for the other model to remain in Thinking or assume it can receive a live message. The notebook is a persistent mailbox, not a real-time chat or notification system.
+179: 179: 179: 2. **One atomic turn, one durable checkpoint.** Before ending a turn or when context is running low, append the current status, task ID, role, current commit/branch, files inspected or changed, exact evidence, decisions, unresolved questions, and one precise next action. Do not leave important state only in chat reasoning.
+180: 180: 180: 3. **Resume protocol.** At the start of every turn, read the latest PROJECT_MEMORY.md and the latest complete PROGRAMMER_COLLABORATION.md, then inspect the latest task entry and any later replies. Continue from the last verified checkpoint, not from assumptions or an old summary.
+181: 181: 181: 4. **No premature handoff.** A handoff must include a concrete artifact to inspect: commit SHA/diff, exact file paths and relevant line ranges, test command/output, or a specific evidence request. “Please review my work” without an inspectable artifact is not a valid handoff.
+182: 182: 182: 5. **Reviewer can work later.** The implementer may finish and stop. The reviewer independently checks the stable commit/diff on its next turn and appends findings. The implementer resumes later to address findings. No simultaneous session is required.
+183: 183: 183: 6. **Checkpoint before expensive work.** Post the investigation and proposed scope before implementation. After implementation, post the commit and test evidence before asking for review. Keep each checkpoint concise but sufficient to resume.
+184: 184: 184: 7. **Prevent duplicate work.** Before editing, check whether another programmer has already claimed the task or changed the branch. If the task is claimed by another implementer, do not edit; review or wait for an explicit handoff.
+185: 185: 185: 8. **No false review.** If the other programmer has not responded, label the task WAITING_FOR_REVIEW or REVIEW_NOT_AVAILABLE. ChatGPT must not impersonate the second programmer or write a fake reviewer approval. If only one programmer is available, report that independent review is unavailable and do not present the work as dual-reviewed.
+186: 186: 186: 9. **Bounded work units.** Split large tasks into small, independently verifiable checkpoints. Do not keep a long uncommitted change alive across uncertain context/session boundaries. Commit only when the repository workflow and owner authorization allow it; never create commits merely to simulate progress.
+187: 187: 187: 10. **Exact reply convention.** The next programmer should append a response under the same task ID beginning with one of: ACKNOWLEDGED, REQUEST EVIDENCE, ACCEPT ROLE, DECLINE ROLE, or BLOCKED, followed by the reason and next action.
+188: 188: 188: 11. **Owner visibility.** After each meaningful handoff, tell the project owner what is waiting, who must act next, and whether any physical action is needed. Keep user TO-DO separate from programmer tasks.
+189: 189: 189: 
+190: 190: 190: **Operating principle:** Work persists in the notebook; thinking sessions do not. Resume from evidence, not from memory or presumed continuity.
+191: 191: 191: 
+192: 192: 192: ### [2026-12-11 15:05, UTC+03:30] — TASK-0.6.24-STAGED-DIAGNOSTICS — ChatGPT / ODIN — REVIEW_FINDINGS
+193: 193: 193: 
+194: 194: 194: **Current commit:** `main` at `3e069a797204c91755061bfaa72448cc2e28e25f` (latest commit observed during this inspection).
+195: 195: 195: **Problem / question:** Independent technical review of the 0.6.24 staged-updater diagnostics implementation and the next justified action.
+196: 196: 196: **Evidence:** Inspected current repository metadata, latest commit, `UpdateManager.kt`, `StagedUpdateDiagnostics.kt`, `MainActivity.kt`, and `ChatGptAccessibilityService.kt`. The latest commit changes newline escaping in `StagedUpdateDiagnostics.kt`. GitHub Actions workflow run #268 for this commit completed with conclusion `success`. Project notes report four formatter tests passing and record the published APK hash; I did not independently execute those tests or verify installation on the tablet. The collaboration file and project memory were read before this entry.
+197: 197: 197: **Facts:**
+198: 198: 198: - The latest commit is narrowly scoped to the diagnostics formatter newline correction; I found no unrelated changes in that commit.
+199: 199: 199: - `UpdateManager.stagedUpdateDiagnostics()` inspects only the canonical app-private staged APK at `files/odin-update.apk`; it computes SHA-256 and reads APK package/version metadata. It does not download, install, delete, or follow the preference-recorded path for file inspection.
+200: 200: 200: - `MainActivity.refreshDiagnostics()` and `ChatGptAccessibilityService.buildDiagnosticsResult()` call this method from their respective UI/accessibility processing paths.
+201: 201: 201: - CI success is build/workflow evidence, not physical-device evidence. The actual staged APK state on the tablet remains unknown until a fresh device diagnostics report is supplied.
+202: 202: 202: **Hypotheses / unknowns:**
+203: 203: 203: - Synchronous hashing and PackageManager archive inspection may add latency when diagnostics are requested from the main/UI or accessibility-event path. No measured latency or reproduced user-visible failure is available, so this is a risk to measure, not a confirmed root cause.
+204: 204: 204: - A concurrent updater stage/replace operation could overlap the diagnostics existence/hash/metadata reads and produce a mixed snapshot or inspection error. No reproduced race is available.
+205: 205: 205: - It is not established that the previously observed “no final response” symptom originated in updater diagnostics; the first failed lifecycle stage must be identified from device evidence.
+206: 206: 206: **Analysis or findings:**
+207: 207: 207: - MEDIUM: Consider moving APK hashing/archive metadata inspection off the main/UI and accessibility-event processing path if measurement confirms material latency. Keep diagnostics read-only and return a clearly timestamped snapshot; do not introduce broad refactoring or change the action/send pipeline as part of this investigation.
+208: 208: 208: - LOW/MEDIUM: Consider a consistency strategy for concurrent staging (for example, inspect a stable file snapshot or coordinate with staging) only if the race is demonstrated or the current updater flow permits overlap. Avoid adding synchronization complexity without evidence.
+209: 209: 209: - POSITIVE: The inspected diagnostics implementation respects the canonical-path boundary and appears not to mutate updater state or weaken authorization/draft-preservation behavior.
+210: 210: 210: - Recommendation: Do not make another source change or cut another release on this evidence alone. First obtain a fresh DIAGNOSTICS report from the installed tablet and compare stored versus actual checksum, APK metadata, canonical path, and file size. Separately measure diagnostics-call latency before deciding whether off-main-thread inspection is warranted.
+211: 211: 211: **Requested response / next action:** Second programmer: please independently inspect the current `main` commit and the two potential risks above. Confirm or challenge the call-site/threading analysis from source, check whether staging can overlap the diagnostics reads, and report concrete line-level evidence. Do not implement a speculative performance or synchronization change. Also acknowledge the collaboration protocol and confirm your identity/access if you have not already done so. Project owner/device operator: provide a fresh on-device DIAGNOSTICS report from 0.6.24 when available; no code-side inference can substitute for it.
+212: 212: 212: **Files / tests / commit:** Inspected `app/src/main/java/org/hermes/bridge/UpdateManager.kt`, `StagedUpdateDiagnostics.kt`, `MainActivity.kt`, and `ChatGptAccessibilityService.kt`; latest commit `3e069a797204c91755061bfaa72448cc2e28e25f`; CI workflow #268 succeeded. No repository files, tests, builds, releases, or device state were changed by this review. Formal two-programmer review remains pending until the other programmer independently responds.
+213: 213: 213: 
+214: 214: 214: 
+215: 215: 215: ### [2026-12-11 15:10, UTC+03:30] — UPDATER-STATUS-SYNC-001 — ChatGPT / Implementer — INVESTIGATION / PROPOSAL
+216: 216: 216: 
+217: 217: 217: **Current commit:** `3e069a797204c91755061bfaa72448cc2e28e25f` (main; Odin 0.6.24).
+218: 218: 218: **Problem / question:** The diagnostic summary can continue displaying an obsolete “downloaded and ready to install” message after the updater has verified that the newer version is already running.
+219: 219: 219: **Evidence:** Current `UpdateManager.recoverAfterUpdate()` advances `updater_phase` to `POST_UPDATE_VERIFIED` but does not update `updater_status`. `MainActivity.refreshDiagnostics()` displays both fields independently. This is confirmed by current source at main, and the 0.6.23/0.6.24 device-history entries record the stale 0.6.20 wording alongside POST_UPDATE_VERIFIED.
+220: 220: 220: **Facts:** This is a stale status-presentation defect. It does not establish that an old APK remains staged, nor does it establish a monitoring/service failure. The 0.6.23 recovery/send lifecycle was physically verified; 0.6.24 staged-APK diagnostics are built but not yet physically verified.
+221: 221: 221: **Hypotheses / unknowns:** Whether the canonical staged APK still exists on the tablet and whether its metadata matches preferences remain UNKNOWN until 0.6.24 diagnostics are returned.
+222: 222: 222: **Analysis or findings:** Proposed minimal fix: when `recoverAfterUpdate()` confirms the installed target version, update `updater_status` to the same verified-success message at the same time as `updater_phase`. Also normalize the already-`POST_UPDATE_VERIFIED` branch so it cannot leave an older ready-to-install string behind. Do not delete staged files or clear staged metadata; those are separate unknowns. Do not alter installation, service startup, action processing, heartbeat, or send/recovery behavior.
+223: 223: 223: **Requested response / next action:** ChatGPT will implement this narrowly scoped status synchronization as Programmer A. The second programmer has not acknowledged the collaboration channel; independent review is therefore WAITING_FOR_REVIEW and no dual-review claim will be made. Reviewer should inspect the actual commit/diff and workflow evidence when available.
+224: 224: 224: **Files / tests / commit:** Proposed source file: `app/src/main/java/org/hermes/bridge/UpdateManager.kt`. CI unit-test/build gates will be run on the resulting commit. No source edit has been made yet.
+225: 225: 225: 
+226: 226: 226: 
+227: 227: 227: ### [2026-12-11 15:14, UTC+03:30] — UPDATER-STATUS-SYNC-001 — ChatGPT / Implementer — IMPLEMENTED / WAITING_FOR_CI_AND_REVIEW
+228: 228: 228: 
+229: 229: 229: **Current commit:** `3d1fec4e55f8cad1f0c91252737ee9e2c62eaa77`.
+230: 230: 230: **Problem / question:** Remove stale “ready to install” updater wording after the installed target version has been verified.
+231: 231: 231: **Evidence:** Source inspection confirmed the phase/status preferences were not synchronized. The code now writes the verified message to `updater_status` when transitioning to POST_UPDATE_VERIFIED and normalizes it again when already in that phase.
+232: 232: 232: **Facts:** Commit `3d1fec4e55f8cad1f0c91252737ee9e2c62eaa77` is on main. Changed files: `UpdateManager.kt`, `docs/REGRESSION_BASELINE.md`, and `app/build.gradle.kts` (version 0.6.25 / versionCode 60). GitHub Actions run #269 / ID `48771621721` was observed IN_PROGRESS; Gradle setup had started, while unit tests/build had not yet run at the last poll.
+233: 233: 233: **Hypotheses / unknowns:** CI result and APK/release publication are pending. Physical-device behavior remains unverified. Staged APK presence/integrity remains unknown. Independent review has not been received.
+234: 234: 234: **Analysis or findings:** The patch changes status presentation only. It does not delete staged files or alter installation confirmation, service lifecycle, action processing, pending-action recovery, sending, or heartbeat.
+235: 235: 235: **Requested response / next action:** Monitor workflow #269 to terminal state, inspect its test/build/release/artifact outputs, then request independent review against the exact commit. Do not claim dual review or device verification.
+236: 236: 236: **Files / tests / commit:** Commit above; workflow #269; automated tests/build pending at checkpoint.
+237: 237: 237: 
+238: 238: 238: 
+239: 239: 239: ### [2026-12-11 15:30, UTC+03:30] — STAGED-APK-CLEANUP-INVESTIGATION-001 — ChatGPT / Implementer — INVESTIGATION / PROPOSAL
+240: 240: 240: 
+241: 241: 241: **Current commit:** `3d1fec4e55f8cad1f0c91252737ee9e2c62eaa77` (Odin 0.6.25).
+242: 242: 242: **Problem / question:** Why does a verified update leave an older staged APK in app-private storage?
+243: 243: 243: **Evidence:** User-provided 0.6.25 diagnostics show canonical staged file exists, archive metadata is package `org.hermes.bridge.v2` version 0.6.20 / code 55, and stored/actual SHA-256 match exactly. Inspected `UpdateManager.kt` at the current release commit, plus staged diagnostics tests and regression baseline.
+244: 244: 244: **Facts:** `installDownloadedUpdate()` copies the APK into a PackageInstaller session but does not remove the source. The receiver's STATUS_SUCCESS branch only sets INSTALL_SUCCESS_RESTARTING. `recoverAfterUpdate()` sets POST_UPDATE_VERIFIED without clearing staged APK or metadata. The “up to date” branch of `checkForUpdate()` also leaves them unchanged. Existing staged-file deletion occurs only when replacing it with a newly downloaded APK. No post-install cleanup path exists in the inspected source.
+245: 245: 245: **Hypotheses / unknowns:** The inspected code does not establish whether any external Android package-manager cleanup occurs; the app-private file is still present in the supplied diagnostics. Cleanup safety must be tied to verified installed package/version identity and should not occur on a failed/uncertain install.
+246: 246: 246: **Analysis or findings:** CONFIRMED SOURCE-LEVEL CAUSE: successful install and post-update verification never clean the staged APK or staged metadata. This explains the intact 0.6.20 file after installing 0.6.25. No code or device state was changed. Proposed minimal follow-up is guarded cleanup after positive installed-target verification, limited to the canonical file and only when archive package/version identity is safe; clear associated staged metadata together. Preserve state on any uncertainty.
+247: 247: 247: **Requested response / next action:** Programmer B: independently inspect this commit's install/session/receiver/recovery paths and challenge the proposed cleanup guard and lifecycle timing. Owner: confirm whether to implement the guarded cleanup after reviewing this investigation. Do not delete the existing device file manually as part of diagnosis.
+248: 248: 248: **Files / tests / commit:** Inspected `app/src/main/java/org/hermes/bridge/UpdateManager.kt`, `app/src/main/java/org/hermes/bridge/StagedUpdateDiagnostics.kt`, `app/src/test/java/org/hermes/bridge/StagedUpdateDiagnosticsTest.kt`, and `docs/REGRESSION_BASELINE.md`. No files changed in the repository.
+249: 249: 249: 
+250: 250: 250: 
+251: 251: 251: ### [2026-12-11 15:32, UTC+03:30] — STAGED-APK-CLEANUP-IMPLEMENTATION-001 — ChatGPT / Implementer — IMPLEMENTED / WAITING_FOR_CI_AND_REVIEW
+252: 252: 252: 
+253: 253: 253: **Current commit:** `980467c42dd4c689e35068092cb7124acbfb846b` on `fix/verified-staged-apk-cleanup-0626`; base main `3d1fec4e55f8cad1f0c91252737ee9e2c62eaa77`.
+254: 254: 254: **Problem / question:** Remove the obsolete staged APK after a successful update without deleting a future, corrupt, mismatched, or uncertain package.
+255: 255: 255: **Evidence:** User's installed 0.6.25 diagnostics prove a valid staged 0.6.20 APK remains after 0.6.25 installation. Source inspection confirmed no post-install cleanup path.
+256: 256: 256: **Facts:** Implemented cleanup on both recovery paths that establish POST_UPDATE_VERIFIED. The helper requires canonical preference path, positive target and installed >= target, stored version > 0 and <= installed; for an existing file it additionally requires a readable APK, package identity equal to app package, archive version equal to stored staged version and <= installed, and valid equal SHA-256. For a missing canonical file, it clears only stale staged metadata after path/version/target checks. File deletion failure or any inspection failure leaves metadata intact. A narrow lock serializes replacement and cleanup. Version is 0.6.26 / versionCode 61.
+257: 257: 257: **Hypotheses / unknowns:** Kotlin compilation and runtime behavior remain unverified until CI. Device lifecycle behavior remains unverified until installation and diagnostics. The current workflow only triggers on main push/manual dispatch, so this branch has no run. Independent Programmer B has not responded.
+258: 258: 258: **Analysis or findings:** Five changed files: UpdateManager.kt, new StagedApkCleanup.kt, new StagedApkCleanupTest.kt, app/build.gradle.kts, and docs/REGRESSION_BASELINE.md. Added predicate tests for positive eligibility, missing-file metadata cleanup, unverified target, noncanonical path, package/version mismatch, invalid/mismatched hash, and staged version newer than installed. Source diff currently 5 files, 267 additions / 31 deletions; branch is 6 commits ahead of main and 0 behind.
+259: 259: 259: **Requested response / next action:** Programmer B: independently inspect PR #2 and report line-specific lifecycle, race, fail-closed, and test findings. CI owner/maintainer: run tests/build after the workflow trigger limitation is resolved. Do not merge or publish an APK until automated checks and review are satisfied.
+260: 260: 260: **Files / tests / commit:** PR https://github.com/eagleofthunderbolt-del/hermes-bridge-diagnostic/pull/2. Automated tests/build NOT RUN. No physical-device action or release performed.
+261: 261: 261: 
+262: 262: 262: 
+263: 263: 263: ### [2026-12-11 15:34, UTC+03:30] — STAGED-APK-CLEANUP-IMPLEMENTATION-001 — ChatGPT / Implementer — WAITING_FOR_GITHUB_CI_AND_INDEPENDENT_REVIEW
+264: 264: 264: 
+265: 265: 265: **Current commit:** `3945680b7f8b8b5528c594f521310ee15006373a` on `fix/verified-staged-apk-cleanup-0626`; PR #2 open, draft, unmerged.
+266: 266: 266: **Additional changes:** Added `deleteStagedApkIfSafe(snapshot, packageName, deleteFile)` so eligibility and actual delete outcome are testable. Added tests verifying a false delete result is returned and an ineligible package never reaches the delete callback. Nine focused test methods now exist. Added `pull_request` trigger to Android workflow and restricted release publication step to push on main. Updated regression baseline and PR description.
+267: 267: 267: **CI status:** No workflow run observed. The current base branch main does not yet contain the pull_request trigger, so GitHub will not use the branch's new trigger for this PR until it is merged. Manual workflow_dispatch against the branch is the correct current path. GitHub login connection setup was initiated; user needs to complete the sign-in card shown in chat. No dispatch has occurred.
+268: 268: 268: **Review status:** Queried PR #2 review submissions and inline threads; both returned empty. No independent Programmer B review has arrived. Implementer self-review is not a substitute.
+269: 269: 269: **Diff status:** PR metadata reports 6 changed files, 317 additions, 31 deletions, 11 commits. Exact latest head above.
+270: 270: 270: **Requested next actions:** After GitHub connection is saved, manually dispatch the existing Android workflow on this feature branch; monitor the exact run to terminal state, inspect test/build logs and artifacts. Programmer B must independently review exact head commit and post concrete findings. Do not merge/publish or request device installation before CI and independent review are satisfactory.
+271: 271: 271: **User TO-DO:** Complete the GitHub sign-in card in this chat and save the connection. No password should be sent in chat.
+272: 272: 272: 
+273: 273: 273: 
+274: 274: 274: ### [2026-12-11] — STAGED-APK-CLEANUP-IMPLEMENTATION-001 — ChatGPT / Implementer — CI_SUCCESS / WAITING_FOR_INDEPENDENT_REVIEW
+275: 275: 275: 
+276: 276: 276: **Current head:** `3945680b7f8b8b5528c594f521310ee15006373a` on `fix/verified-staged-apk-cleanup-0626`; PR #2 remains draft, open, and unmerged.
+277: 277: 277: **CI evidence:** Manually dispatched workflow `Odin Android APK`, run #273 / ID `48774983465`, event `workflow_dispatch`. GitHub API reports terminal `completed` / `success`. Job `build` succeeded. Steps `Run unit tests`, `Build Odin APK`, `Prepare signed release manifest`, and `Upload CI artifact` all succeeded. `Publish latest Odin update` was skipped. This verifies automated tests and build for this commit, not device behavior or a published release.
+278: 278: 278: **Artifact:** CI artifact `odin-android-apk`, ID `16519120154`, size 888,412 bytes, not expired. Artifact archive not yet extracted; APK metadata and SHA-256 remain unverified.
+279: 279: 279: **Independent review:** Queried PR #2 reviews and inline comments after CI. Both returned empty collections. Programmer B has not submitted a review. Do not represent self-review or CI as independent review.
+280: 280: 280: **Next action:** Programmer B must independently inspect exact PR #2 head and post concrete line-specific findings on lifecycle timing, concurrency/locking, fail-closed cleanup, and test coverage. Then inspect CI artifact contents/hash. No merge, release publication, or device-install request until review is satisfactory.
+281: 281: 281: **User TO-DO:** None for this CI checkpoint. Device installation is not yet requested.
+282: 282: 282: 
+283: 283: 283: 
+284: 284: 284: ### [2026-12-11] — STAGED-APK-CLEANUP-IMPLEMENTATION-001 — ChatGPT / Implementer — ARTIFACT_VERIFIED / REVIEW_STILL_BLOCKED
+285: 285: 285: 
+286: 286: 286: **Exact commit:** `3945680b7f8b8b5528c594f521310ee15006373a`; PR #2 remains draft/open/unmerged.
+287: 287: 287: **Artifact retrieval:** Downloaded workflow artifact ID `16519120154` from run #273. ZIP name `odin-android-apk`, 888,412 bytes. GitHub API SHA-256 digest `927cfa56273b36faf43955ea4657b6e1719e19297f9d5e99547b10b72598a79f`; local SHA-256 exactly matches.
+288: 288: 288: **APK:** ZIP contains one file, `odin-0.6.26.apk`, 895,999 bytes; SHA-256 `fe3b1565c050144f2b3ffa943f2f303daa992066cbf574669d55d0ba2de1be51`. Parsed AndroidManifest.xml confirms package `org.hermes.bridge.v2`, versionName 0.6.26, versionCode 61, minSdk 26, targetSdk 32. `debuggable=true`; this is the debug build generated by `:app:assembleDebug`, not a production release build.
+289: 289: 289: **Signing identity:** Extracted APK v2 signer certificate fingerprint `69:F9:90:E1:9F:01:B8:0D:AC:FB:C2:71:B6:BB:81:17:71:E1:9A:C7:13:30:25:6C:82:9C:1A:BF:FA:95:7A:A1`; it exactly matches CI keytool output for the restored stable keystore alias `androiddebugkey`. Signer identity matches the CI keystore. A dedicated apksigner verification binary was unavailable, so do not claim independent cryptographic signature validation beyond signer-certificate extraction/fingerprint match.
+290: 290: 290: **Implementer-side review:** Examined full changed UpdateManager.kt, StagedApkCleanup.kt, tests, and workflow. Guard appears fail-closed for the specified path/version/package/hash/delete conditions; lock serializes staging replacement and cleanup. No definite blocking defect established in this pass. Coverage limitation: the nine helper tests do not directly test Android archive inspection, SharedPreferences cleanup integration, lock interaction, or recovery lifecycle. These should be checked by an independent reviewer or integration test. This is not an independent Programmer B review.
+291: 291: 291: **Independent review:** Still pending. No second programmer response/review submission exists. PR reviews and inline threads were empty at last query. No dual-review claim.
+292: 292: 292: **Next action:** Need a real independent reviewer assigned/available to inspect exact PR head, especially lifecycle sequencing, synchronization, stale target metadata, and integration coverage. Keep PR draft. Do not merge, publish, or ask for device install until review is satisfactory.
+293: 293: 293: **User TO-DO:** None at this checkpoint.
+294: 294: 294: 
+295: 295: 295: 
+296: 296: 296: ### [2026-12-11] — STAGED-APK-CLEANUP-IMPLEMENTATION-001 — ChatGPT / Single Implementer — INTEGRATION_BOUNDARY_TESTED / CI_SUCCESS
+297: 297: 297: 
+298: 298: 298: **User direction:** Proceed without waiting for an independent reviewer. Treat this as a single-implementer workflow; do not imply an independent review took place.
+299: 299: 299: **Source head tested:** `da10f7aa63a29dd2e52ed3232b40fdf80dca75de` on `fix/verified-staged-apk-cleanup-0626`.
+300: 300: 300: 
+301: 301: 301: **Integration-boundary change:** Replaced the delete-only test seam with `cleanupStagedApkIfSafe`, which owns both deletion and metadata clearing. It invokes neither callback when eligibility fails; for an existing APK, it clears metadata only after delete returns true; for an already-missing canonical APK, it skips delete and clears stale metadata only after guards pass. Eleven focused unit-test methods now cover eligibility and callback ordering/failure behavior.
+302: 302: 302: 
+303: 303: 303: **CI evidence:** GitHub Actions run #276 / ID `48776240303`, manually dispatched on the exact source head, completed / success. Unit tests PASS; APK build PASS; release-manifest preparation PASS; artifact upload PASS; release publication skipped on feature branch.
+304: 304: 304: 
+305: 305: 305: **Artifact evidence:** Artifact ID `16519386253`, 888,626 bytes. GitHub digest and locally calculated ZIP SHA-256 match: `ec723576e9db656f95063274be83098414ba035ab5b37d7f21084bbd5a2f9634`. Extracted `odin-0.6.26.apk`, 896,211 bytes; SHA-256 `54e0c4fc8122f7f5bfe7621fb59020eb99fe4df1763f91e0210fbf59ca9ce1b7`. Parsed manifest: package `org.hermes.bridge.v2`, versionName 0.6.26, versionCode 61, debuggable=true. APK v2 signing certificate fingerprint matches CI stable keystore fingerprint `69:F9:90:E1:9F:01:B8:0D:AC:FB:C2:71:B6:BB:81:17:71:E1:9A:C7:13:30:25:6C:82:9C:1A:BF:FA:95:7A:A1`.
+306: 306: 306: 
+307: 307: 307: **Records:** PR #2 description refreshed; stale review gate removed. PR remains draft/open/unmerged. `docs/REGRESSION_BASELINE.md` updated in documentation-only commit `c6298448d6b76086dbf65e01cd66a63659f5701b`; source code tested by run #276 is unchanged.
+308: 308: 308: 
+309: 309: 309: **Remaining:** No release published, no merge, and no physical-device install. The actual cleanup behavior still requires a tablet test. Do not call it device-verified until diagnostics from the tablet confirm the staged APK and stale metadata are gone while monitoring remains RUNNING.
+310: 310: 310: **User TO-DO:** None required yet; device install/testing is the next explicit step if authorized.
+311: 311: 311: 
+312: 312: 312: 
+313: 313: 313: ### [2026-12-11] — SUPERVISED USER TO-DO
+314: 314: 314: - User-owned action: install verified ODIN 0.6.26 candidate APK on the Samsung tablet using Android's normal installer flow, then send DIAGNOSTICS report.
+315: 315: 315: - Required evidence: installed 0.6.26 / versionCode 61; monitoring RUNNING; updater phase POST_UPDATE_VERIFIED; canonical staged APK absent; staged metadata cleared.
+316: 316: 316: - Assistant next: inspect diagnostics and only then decide merge/release. No claim of physical-device verification before receiving that report.
+317: 317: 317: 
+318: 318: 318: ### [2026-12-11 15:25 UTC+03:30] — INSTALL-STATUS-RECONCILIATION-001 — ChatGPT / Single Implementer — IMPLEMENTED / CI IN PROGRESS
+319: 319: 319: 
+320: 320: 320: **User direction:** "Do" after the 0.6.26 diagnostics established an installed-version/updater-phase contradiction and retained staged APK.
+321: 321: 321: 
+322: 322: 322: **Observed problem and evidence:**
+323: 323: 323: - Device request: `odin-post-0626-send-check-002`.
+324: 324: 324: - Device reports Odin 0.6.26 / code 61 installed, service enabled, monitoring RUNNING, no pending action.
+325: 325: 325: - Canonical `files/odin-update.apk` still exists and is a valid 0.6.20 / code 55 APK. Stored and actual SHA-256 match.
+326: 326: 326: - Updater phase is `INSTALL_DECLINED_OR_FAILED`; status says last update verified. Thus cleanup was not reached.
+327: 327: 327: - The first diagnostics send eventually reached `ACTION_SEND_VERIFIED` at 15:24:02, composer empty and exact result visible. A preceding retry was blocked because the draft had been modified by the user; saved result preservation worked. No send-safety relaxation was made.
+328: 328: 328: - The second diagnostics snapshot includes only its own `ACTION_DETECTED` event because the snapshot precedes its own delivery events.
+329: 329: 329: 
+330: 330: 330: **Source inspection:**
+331: 331: 331: - On branch `fix/verified-staged-apk-cleanup-0626`, `recoverAfterUpdate()` only entered the installed-version verification/cleanup path for `INSTALL_CONFIRMATION_PENDING` or `INSTALL_SUCCESS_RESTARTING`, plus the already verified phase.
+332: 332: 332: - The `HermesInstallStatusReceiver` non-success branch unconditionally persisted `INSTALL_DECLINED_OR_FAILED`. This phase bypassed the guarded cleanup even if the installed package already reached the persisted target version.
+333: 333: 333: - A late PackageInstaller callback after package replacement is a plausible hypothesis, not a device-proven event ordering. No exact PackageInstaller status message was supplied.
+334: 334: 334: 
+335: 335: 335: **Implemented changes:**
+336: 336: 336: - `UpdateManager.recoverAfterUpdate()` now also reconciles `INSTALL_DECLINED_OR_FAILED` when PackageManager confirms installed versionCode >= the persisted target versionCode. It then follows the existing POST_UPDATE_VERIFIED and guarded cleanup path.
+337: 337: 337: - The receiver now invokes recovery after recording a non-success status, so a late failure callback can be reconciled immediately. If PackageManager cannot be read, the failure state remains and service-start recovery can retry.
+338: 338: 338: - Added `isInstalledTargetVerifiedDespiteFailure` and tests covering installed target reached, target not reached, unrelated phase, and invalid target.
+339: 339: 339: - Existing staged APK cleanup eligibility, path/package/version/hash checks, deletion result handling, and lock are unchanged.
+340: 340: 340: - No action-send, composer, heartbeat, service-start, or monitoring logic was modified.
+341: 341: 341: - Ponytail is documented as unavailable in the ChatGPT runtime and repository; it was not claimed as executed. No additional agent-skill runtime was available beyond the documented coding workflow.
+342: 342: 342: 
+343: 343: 343: **Files and commits:**
+344: 344: 344: - `app/src/main/java/org/hermes/bridge/UpdateManager.kt` — `05e55dc64583fb9b9923d1bd609e2680d2a4f5bc`.
+345: 345: 345: - `app/src/main/java/org/hermes/bridge/StagedApkCleanup.kt` — `c92f515796c6403312a111bc451bedba60d836bf`.
+346: 346: 346: - `app/src/test/java/org/hermes/bridge/StagedApkCleanupTest.kt` — `9641be3f3a6abe7fbf038a9b34822852122a09b8`.
+347: 347: 347: - PR #2 remains on the existing candidate branch. Latest source head at checkpoint: `9641be3f3a6abe7fbf038a9b34822852122a09b8`.
+348: 348: 348: 
+349: 349: 349: **CI / release / device status:**
+350: 350: 350: - GitHub Actions `Odin Android APK`, PR run #279 / ID `48777930341`, was IN_PROGRESS. Unit tests were running; APK build and remaining steps were pending.
+351: 351: 351: - No CI success claim, artifact verification, version bump, merge, release, or device install has occurred.
+352: 352: 352: - Next: wait for run #279 terminal state; inspect logs on failure. If green, bump to 0.6.27 / versionCode 62, allow the follow-up PR workflow to build that exact head, inspect artifact identity, then request device installation only after build verification. Verify diagnostics for POST_UPDATE_VERIFIED, staged APK absent, staged metadata cleared, and monitoring RUNNING.
+353: 353: 353: - User TO-DO: none at this checkpoint.
+354: 354: 354: 
+355: 355: 355: ### [2026-12-11 15:26 UTC+03:30] — INSTALL-STATUS-RECONCILIATION-001 — CI_SUCCESS / VERSION_BUMPED
+356: 356: 356: 
+357: 357: 357: **CI evidence for source/test head:** `9641be3f3a6abe7fbf038a9b34822852122a09b8`.
+358: 358: 358: - Workflow: `Odin Android APK`, PR run #279 / ID `48777930341`.
+359: 359: 359: - Terminal result: completed / success.
+360: 360: 360: - `:app:testDebugUnitTest`: PASS.
+361: 361: 361: - APK build: PASS.
+362: 362: 362: - Release-manifest preparation: PASS.
+363: 363: 363: - CI artifact upload: PASS.
+364: 364: 364: - Release publication: SKIPPED as expected on the feature branch.
+365: 365: 365: - Artifact ID `16518003926`, size 888,778 bytes, digest `09249ea9cf5588bb61375c41cc4b1656533659e8bddd0debac152bebb282e8b6`. This artifact is pre-version-bump and must not be offered for installation over 0.6.26.
+366: 366: 366: 
+367: 367: 367: **Version bump:** After the source/test CI passed, `app/build.gradle.kts` was changed to 0.6.27 / versionCode 62 in commit `f7cfb176aa11f4600a8899ce260da2941333840b`. Regression baseline documentation records the CI checkpoint in commit `c8b5c8ba4119f64055fac4d80b1b88f3c0d822c2`.
+368: 368: 368: 
+369: 369: 369: **Remaining:** CI run and APK artifact for the exact version-bumped 0.6.27 head are not yet confirmed. No release, merge, or device installation. User TO-DO: none until the exact artifact is verified and installation is explicitly requested.
+370: 370: 370: 
+371: 371: 371: ### [2026-12-11 15:28 UTC+03:30] — INSTALL-STATUS-RECONCILIATION-001 — EXACT 0.6.27 ARTIFACT VERIFIED / DEVICE TEST AUTHORIZED
+372: 372: 372: 
+373: 373: 373: **Exact CI evidence:**
+374: 374: 374: - Workflow: `Odin Android APK`, PR run #282 / ID `48778251585`.
+375: 375: 375: - Workflow head SHA: `c8b5c8ba4119f64055fac4d80b1b88f3c0d822c2` on `fix/verified-staged-apk-cleanup-0626`.
+376: 376: 376: - Terminal result: completed / success.
+377: 377: 377: - Unit tests PASS; APK build PASS; signed release-manifest preparation PASS; artifact upload PASS; release publication SKIPPED on feature branch.
+378: 378: 378: - Artifact ID `16519988129`, 888,777 bytes. GitHub digest and local ZIP SHA-256 match: `eb53f5295f1d780f702952341c8ab3a11a2c41ddde7622a865b66b63176728ae`.
+379: 379: 379: 
+380: 380: 380: **Artifact inspection:**
+381: 381: 381: - Extracted APK `odin-0.6.27.apk`, 896,363 bytes.
+382: 382: 382: - APK SHA-256: `b86fd726d43a6b8e5cb99bf116c596f4fbf762c0fdf4562c319c2769b514b75e`.
+383: 383: 383: - Binary AndroidManifest parsed: package `org.hermes.bridge.v2`, versionName `0.6.27`, versionCode 62, debuggable=true, allowBackup=false.
+384: 384: 384: - APK v2 signer certificate fingerprint extracted and OpenSSL-fingerprinted: `69:F9:90:E1:9F:01:B8:0D:AC:FB:C2:71:B6:BB:81:17:71:E1:9A:C7:13:30:25:6C:82:9C:1A:BF:FA:95:7A:A1`, matching known CI stable debug key. Standalone apksigner validation binary was not available, so record only certificate extraction/fingerprint match, not independent apksigner verification.
+385: 385: 385: - Exact 0.6.27 APK identity confirmed from the run #282 artifact, not the earlier pre-version-bump run #279 artifact.
+386: 386: 386: 
+387: 387: 387: **Outcome / next:**
+388: 388: 388: - CI and artifact verification complete. No release or merge.
+389: 389: 389: - User authorized device testing by saying "Do" after the request to prepare the verified APK for tablet testing.
+390: 390: 390: - User TO-DO: install the attached `odin-0.6.27.apk` on the Samsung tablet. Do not ask the user to manually compose/send diagnostics; assistant sends the ODIN_ACTION after installation confirmation.
+391: 391: 391: - After install, request DIAGNOSTICS and verify installed code 62, monitoring RUNNING, updater phase POST_UPDATE_VERIFIED, canonical staged APK absent, and staged metadata cleared. Device result is the only evidence that can establish physical cleanup behavior.
+392: 392: 
+393: 393: 
+394: 394: ### [2026-12-11 UTC] — BRAND-LAUNCHER-ICON-001 — ChatGPT / Single Implementer — INVESTIGATION COMPLETE / IMPLEMENTATION AUTHORIZED
+395: 395: 
+396: 396: **Current repository and source:** `eagleofthunderbolt-del/oden-bridge-diagnostic`, PR #2 branch `fix/verified-staged-apk-cleanup-0626`, current head `faa53303a4a76dd508b70876e907912a03f35320`. Programmer A: ChatGPT (implementer). Programmer B: none available; single-implementer workflow, no independent review claim.
+397: 397: 
+398: 398: **User request:** Apply selected brand direction B (Execution Core) as the actual ODIN Android launcher icon and build the app.
+399: 399: 
+400: 400: **Repository correction:** External project memory identifies `oden-bridge-diagnostic` as the Android device-side app and explicitly says `odin-chat-bridge` is a separate text-transfer project. The previous chat committed the brand/icon files to the latter repository by mistake. Do not use that repository for the ODIN APK.
+401: 401: 
+402: 402: **Pre-edit facts:** The correct app manifest already references `@drawable/odin_app_icon`; the current vector is the earlier Execution Core mark without the central diamond. The PR branch is at version 0.6.33 / versionCode 68. The Android workflow runs on pull_request and includes unit tests plus assembleDebug. Planned scope: replace only the existing launcher vector with the approved B geometry including central diamond; preserve manifest, package, app version, updater, monitoring, and all runtime behavior.
+403: 403: 
+404: 404: **Reviewer status:** No independent reviewer assigned. This is explicitly a single-implementer change. CI is the automated gate; do not imply independent review.
+405: 405: 
+406: 406: **Implementation status:** Pending.
+407: 
+408: 
+409: ### [2026-12-11 UTC] — BRAND-LAUNCHER-ICON-001 — IMPLEMENTED / CI NOT TRIGGERED YET
+410: 
+411: **Implementation:** Replaced `app/src/main/res/drawable/odin_app_icon.xml` in the correct Android repository and existing PR branch with Execution Core B, including the central light diamond. The existing manifest already points to this drawable, so no manifest, package, version, or runtime changes were needed.
+412: 
+413: **Commit:** `32c2c13fdab708cb7c4b1ff87a9d31b030403d0d` on `fix/verified-staged-apk-cleanup-0626`. Changed file: launcher icon vector only. The previous mistaken commit in `odin-chat-bridge` remains in that separate text-transfer repository; it is not the Odin Android APK source.
+414: 
+415: **Verification:** Re-fetched PR #2 and confirmed its head is the icon commit above. Queried GitHub commit check-runs and workflow runs for the exact SHA; both returned empty collections. Therefore no CI run has started for this icon commit yet. Do not claim build or unit-test success, and do not provide an APK built from an earlier commit as if it contains this icon.
+416: 
+417: **Status:** ICON SOURCE COMMITTED; BUILD NOT YET VERIFIED; DEVICE INSTALL NOT PERFORMED. Independent Programmer B review was not available; this remains a single-implementer task.
+418: 
+419: **Next action:** Wait for/trigger an Actions run on the exact commit, then verify unit tests, APK build, and artifact identity/hash before offering the APK. No release publication or merge performed.
+
+
+### [2026-12-11 UTC] — BRAND-LAUNCHER-ICON-001 — FIRST CI FAILURE DIAGNOSED / REGRESSION FIX COMMITTED
+
+**CI evidence:** Workflow run 48819610139 built commit `5bf3dca8c3b5b607b3b6715a9de8866ba2f27d46`, which is a direct descendant of the icon commit and therefore includes the Execution Core B launcher asset. JDK setup, Gradle setup, and signing-key restore succeeded. Unit tests ran: 51 total, 2 failed. Failures: `OdinToolRegistryTest.rejectsUnknownToolsAndMalformedIdentifiers` (line 35) and `OdinToolRegistryTest.acceptsBoundedIdsAndRejectsOversizedIds` (line 49). APK build and artifact upload were skipped because the test task failed.
+
+**Root cause confirmed from source + assertions:** The action parser's identifier regex accepted a valid-looking prefix of an invalid token. It matched `bad` from `bad.id` and matched the first 64 characters of a 65-character ID, because no trailing token boundary was enforced.
+
+**Fix committed:** Updated `app/src/main/java/org/hermes/bridge/OdinToolRegistry.kt` to enforce a negative lookahead after request and target IDs, rejecting continuation characters `[A-Za-z0-9_.-]`. Commit: `c9532652c6ce2a8b8cfb416a0a82476291829990`. This is a narrow parser correctness fix; no app behavior beyond malformed action rejection is changed.
+
+**Latest CI state at log time:** A new push workflow run for the fix commit `c9532652...` is queued (run 48819930117). An earlier run for ancestor commit `7102d9e...` (run 48819631711) is still running tests and holds the workflow concurrency group. Await the fix commit's run, verify all tests pass, then confirm APK assembly and artifact SHA before distributing. No APK is yet verified.
+
+### [2026-12-11 19:35 UTC+03:30] — BRAND-LAUNCHER-ICON-001 — CI QUEUE RECONCILIATION
+
+- Re-read project memory and this collaboration log before continuing.
+- The parser-fix push run `48819930117` for commit `c9532652c6ce2a8b8cfb416a0a82476291829990` completed as CANCELLED, not success. The earlier queued run `48819631711` failed its unit-test gate on the already documented registry assertions. No APK was built by either run.
+- The branch subsequently advanced by 14 commits to `000a01d1f530fec46f5caf3f7d2bba318f1574aa`. Those commits include additional diagnostic work and several parser/test corrections. The current PR head is therefore newer than the isolated parser fix; do not report the old run as validation of the current branch.
+- Current exact-head workflow dispatch: run `48821104692`, SHA `000a01d1f530fec46f5caf3f7d2bba318f1574aa`. At 19:35 local time it was queued with its build job starting; no test result or APK artifact was yet available.
+- Workflow inspection confirms release publication is restricted to pushes to `main`; PR/feature-branch dispatch only builds and uploads the CI artifact. No merge or public release was performed.
+- Next: monitor run 48821104692 to completion. On failure, inspect exact failing test/log and correct it. On success, verify artifact belongs to the exact SHA and inspect APK package/version/hash before sharing. Device installation remains unverified.
+
+### [2026-12-11 19:38 UTC+03:30] — ODIN 0.6.34 CI / APK VERIFIED
+
+- Re-read PROJECT_MEMORY.md and PROGRAMMER_COLLABORATION.md before continuing.
+- Exact-head GitHub Actions run #354 / ID 48821104692 completed SUCCESS for commit `000a01d1f530fec46f5caf3f7d2bba318f1574aa` on `fix/verified-staged-apk-cleanup-0626`.
+- Named steps: JDK setup PASS; Gradle setup PASS; stable debug signing-key restore PASS; Run unit tests PASS; Build Odin APK PASS; Prepare signed release manifest PASS; Upload CI artifact PASS. Publish latest Odin update SKIPPED (feature branch/PR workflow; no public release).
+- Artifact ID 16543896340, name `odin-android-apk`, size 917,694 bytes. GitHub artifact ZIP SHA-256 `3c90527272c8595a7f862297cea3d09727f6df4789a71c79d3d5234ee1c782b5`; downloaded ZIP and independently recomputed matching digest.
+- Extracted `odin-0.6.34.apk`, 925,543 bytes. APK identified as Android package with APK Signing Block. APK SHA-256 `1d29b9c17f6858cc1340f47cf3f92c6e1ec3c57866465012d9f84c625f042ebf`.
+- Exact commit Gradle config identifies versionName 0.6.34, versionCode 69, applicationId `org.hermes.bridge.v2`. APK archive contains `res/drawable/odin_app_icon.xml`, confirming launcher drawable is packaged. APK manifest/package metadata not independently decoded with aapt; version identity is source-config verified.
+- Artifact ZIP local path `/mnt/data/odin-0.6.34-ci.zip`; extracted APK path `/mnt/data/odin_0634/odin-0.6.34.apk`.
+- PR #2 remains OPEN, DRAFT, UNMERGED; current head at time of verification is `000a01d1f530fec46f5caf3f7d2bba318f1574aa`. No public release and no device installation performed.
+- Evidence: AUTOMATED-TEST VERIFIED and BUILD VERIFIED for exact SHA; artifact ZIP digest and extracted APK hash verified; launcher drawable confirmed packaged. PHYSICAL-DEVICE INSTALL / runtime behavior remain UNVERIFIED.
+- Result: ODIN 0.6.34 APK RETRIEVED AND HASH-VERIFIED; CI PASS; PUBLIC RELEASE NOT PUBLISHED; DEVICE VERIFICATION PENDING.
+
+<!-- END LEGACY SOURCE: Odin/PROGRAMMER_COLLABORATION.md -->
