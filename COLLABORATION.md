@@ -227,3 +227,14 @@ This file is the sole location for future ODIN collaboration and work logs.
 - PR #2 remains OPEN, DRAFT, UNMERGED. No public release was published, no merge occurred, and no tablet installation/device test was performed. No independent Programmer B review was available; this is a single-implementer + CI-verified result.
 - Status: SOURCE / UNIT TESTS / APK BUILD / CI ARTIFACT DIGEST VERIFIED; APK EXTRACTED AND HASHED; PHYSICAL-DEVICE UI, LAUNCHER ICON, notification permission and runtime behavior UNVERIFIED.
 - Next: provide the exact 0.6.34 APK for user-authorized tablet installation and then inspect a fresh DIAGNOSTICS report. Keep PR draft; do not claim device verification or publish a release based only on CI.
+
+
+### 2026-12-11 — Odin 0.6.34 notification diagnostics build verified
+
+- Exact GitHub Actions run #354 / ID 48821104692 checked out branch fix/verified-staged-apk-cleanup-0626, commit 000a01d1f530fec46f5caf3f7d2bba318f1574aa.
+- Run result: SUCCESS. Unit tests (:app:testDebugUnitTest) PASS; APK build (:app:assembleDebug) PASS; signed release manifest preparation PASS; CI artifact upload PASS. Latest-update publication SKIPPED as expected for a manual workflow dispatch on a feature branch.
+- Artifact: odin-android-apk, ID 16543896340, 917,694 bytes, ZIP SHA-256 3c90527272c8595a7f862297cea3d09727f6df4789a71c79d3d5234ee1c782b5.
+- Extracted APK: odin-0.6.34.apk, 925,543 bytes, SHA-256 1d29b9c17f6858cc1340f47cf3f92c6e1ec3c57866465012d9f84c625f042ebf.
+- APK binary manifest independently decoded and verified: package org.hermes.bridge.v2, versionName 0.6.34, versionCode 69.
+- Evidence: AUTOMATED-TEST VERIFIED; BUILD VERIFIED; ARTIFACT VERIFIED. No public release was published and no device installation or physical notification test was performed.
+- Notification monitor physical behavior remains UNVERIFIED: listener permission state, listener connection, natural ChatGPT notification receipt, explicit-signal classification, and visible Odin alert still require tablet diagnostics after installation.
