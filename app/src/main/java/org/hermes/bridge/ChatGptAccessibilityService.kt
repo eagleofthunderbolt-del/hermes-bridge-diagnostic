@@ -698,6 +698,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         val pendingTool = prefs.getString("pending_action_tool", "none").orEmpty()
         val pendingStage = prefs.getString("pending_action_stage", "none").orEmpty()
         val pendingResult = prefs.getString("pending_action_result", "").orEmpty().take(1800)
+        val quarantinedId = prefs.getString("uncertain_archive_id", null)
+        val quarantinedTool = prefs.getString("uncertain_archive_tool", "unknown")
         return buildString {
             append("ACTIVE TASK / OBJECTIVE\n")
             append("Continue work on the Odin Android bridge in this same ChatGPT project. ")
@@ -716,6 +718,11 @@ class ChatGptAccessibilityService : AccessibilityService() {
             append("Tool: ").append(pendingTool).append('\n')
             append("Stage: ").append(pendingStage).append('\n')
             if (pendingResult.isNotBlank()) append("Saved result: ").append(pendingResult).append('\n')
+            if (!quarantinedId.isNullOrBlank()) {
+                append("Quarantined uncertain action: id=").append(quarantinedId)
+                    .append(" tool=").append(quarantinedTool)
+                    .append(" delivery=UNCERTAIN saved_locally=true do_not_resend=true\n")
+            }
             append("Updater phase: ").append(prefs.getString("updater_phase", "unknown")).append('\n')
             append("Updater status: ").append(prefs.getString("updater_status", "none")).append('\n')
             append("Initial update report pending: ").append(prefs.getBoolean("updater_initial_report_pending", false)).append('\n')
@@ -750,9 +757,18 @@ class ChatGptAccessibilityService : AccessibilityService() {
                 CHATGPT_PACKAGE, "exact_phrase_in_visible_tree=true")
             prefs.edit().putBoolean("context_limit_notice_logged", true).apply()
         }
+        val activePendingId = prefs.getString("pending_action_id", null)
+        val archiveOccupied = !prefs.getString("uncertain_archive_id", null).isNullOrBlank()
+        val pendingCanBeQuarantined = !activePendingId.isNullOrBlank() &&
+            PendingActionRecoveryPolicy.canQuarantineForContextHandoff(
+                prefs.getString("pending_action_stage", null),
+                prefs.getString("pending_action_verification_state", null),
+                prefs.getLong("pending_action_submit_time", 0L),
+                archiveOccupied
+            )
         if (!ContextContinuePolicy.canAttempt(
                 alreadyAttempted = prefs.getBoolean("context_continue_clicked", false),
-                hasPendingAction = !prefs.getString("pending_action_id", null).isNullOrBlank(),
+                hasPendingAction = !activePendingId.isNullOrBlank() && !pendingCanBeQuarantined,
                 assistantGenerating = isAssistantGenerating()
             )) {
             if (!prefs.getBoolean("context_continue_clicked", false)) {
@@ -799,49 +815,54 @@ class ChatGptAccessibilityService : AccessibilityService() {
                             target.isVisibleToUser && target.isEnabled && target.isClickable &&
                             !target.isEditable && insideRoot && compactTarget
                         ) {
-                            // Persist a minimal operational snapshot and the handoff barrier
-                            // before navigation. Never copy ordinary chat transcript text.
-                            if (!prefs.getBoolean("context_handoff_pending", false)) {
-                                val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
-                                    .find(captured)?.groupValues?.get(1).orEmpty()
-                                prefs.edit()
-                                    .putBoolean("context_handoff_pending", true)
-                                    .putBoolean("context_handoff_action_clicked", false)
-                                    .putString("context_handoff_snapshot", buildContextSnapshot(prefs))
-                                    .putString("context_handoff_old_action_id", oldActionId)
-                                    .putInt("context_handoff_retry_count", 0)
-                                    .remove("context_handoff_click_time")
-                                    .apply()
-                                recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_PREPARED",
-                                    CHATGPT_PACKAGE, "snapshot_saved=true transcript_copied=false")
-                            }
-                            // Persist before the side effect so a process restart cannot
-                            // blindly repeat a navigation click.
-                            prefs.edit().putBoolean("context_continue_clicked", true).apply()
-                            recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_CLICK_ATTEMPT",
-                                CHATGPT_PACKAGE, "label=EXACT depth=" + targetAndDepth.second +
-                                    " target_area_px=" + targetArea + " root_area_px=" + rootArea +
-                                    " method=ACCESSIBILITY_ACTION_CLICK")
-                            clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                            val clickTime = System.currentTimeMillis()
-                            recordEvent(clickTime,
-                                if (clicked) "CONTEXT_CONTINUE_CLICK_ACCEPTED" else "CONTEXT_CONTINUE_CLICK_REJECTED",
-                                CHATGPT_PACKAGE, "accessibility_action_click=" + clicked +
-                                    " composer_modified=false gesture_dispatched=false")
-                            if (clicked) {
-                                prefs.edit()
-                                    .putBoolean("context_handoff_action_clicked", true)
-                                    .putLong("context_handoff_click_time", clickTime)
-                                    .apply()
+                            if (!quarantineUncertainPendingActionForContextHandoff()) {
+                                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_DEFERRED",
+                                    CHATGPT_PACKAGE, "reason=UNCERTAIN_ARCHIVE_UNAVAILABLE_OR_PENDING_ACTION_NOT_UNCERTAIN")
                             } else {
-                                prefs.edit()
-                                    .putBoolean("context_continue_clicked", false)
-                                    .putBoolean("context_handoff_pending", false)
-                                    .putBoolean("context_handoff_action_clicked", false)
-                                    .remove("context_handoff_snapshot")
-                                    .remove("context_handoff_old_action_id")
-                                    .remove("context_handoff_click_time")
-                                    .apply()
+                                // Persist a minimal operational snapshot and the handoff barrier
+                                // before navigation. Never copy ordinary chat transcript text.
+                                if (!prefs.getBoolean("context_handoff_pending", false)) {
+                                    val oldActionId = Regex("(?:HERMES|ODIN)_ACTION: (?:DEVICE_TIME|DEVICE_STATUS|DIAGNOSTICS|UPDATE_SELF)\\s+id=([A-Za-z0-9_-]{1,64})")
+                                        .find(captured)?.groupValues?.get(1).orEmpty()
+                                    prefs.edit()
+                                        .putBoolean("context_handoff_pending", true)
+                                        .putBoolean("context_handoff_action_clicked", false)
+                                        .putString("context_handoff_snapshot", buildContextSnapshot(prefs))
+                                        .putString("context_handoff_old_action_id", oldActionId)
+                                        .putInt("context_handoff_retry_count", 0)
+                                        .remove("context_handoff_click_time")
+                                        .apply()
+                                    recordEvent(System.currentTimeMillis(), "CONTEXT_HANDOFF_PREPARED",
+                                        CHATGPT_PACKAGE, "snapshot_saved=true transcript_copied=false")
+                                }
+                                // Persist before the side effect so a process restart cannot
+                                // blindly repeat a navigation click.
+                                prefs.edit().putBoolean("context_continue_clicked", true).apply()
+                                recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_CLICK_ATTEMPT",
+                                    CHATGPT_PACKAGE, "label=EXACT depth=" + targetAndDepth.second +
+                                        " target_area_px=" + targetArea + " root_area_px=" + rootArea +
+                                        " method=ACCESSIBILITY_ACTION_CLICK")
+                                clicked = target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                                val clickTime = System.currentTimeMillis()
+                                recordEvent(clickTime,
+                                    if (clicked) "CONTEXT_CONTINUE_CLICK_ACCEPTED" else "CONTEXT_CONTINUE_CLICK_REJECTED",
+                                    CHATGPT_PACKAGE, "accessibility_action_click=" + clicked +
+                                        " composer_modified=false gesture_dispatched=false")
+                                if (clicked) {
+                                    prefs.edit()
+                                        .putBoolean("context_handoff_action_clicked", true)
+                                        .putLong("context_handoff_click_time", clickTime)
+                                        .apply()
+                                } else {
+                                    prefs.edit()
+                                        .putBoolean("context_continue_clicked", false)
+                                        .putBoolean("context_handoff_pending", false)
+                                        .putBoolean("context_handoff_action_clicked", false)
+                                        .remove("context_handoff_snapshot")
+                                        .remove("context_handoff_old_action_id")
+                                        .remove("context_handoff_click_time")
+                                        .apply()
+                                }
                             }
                         } else {
                             recordEvent(System.currentTimeMillis(), "CONTEXT_CONTINUE_TARGET_REJECTED",
@@ -865,6 +886,59 @@ class ChatGptAccessibilityService : AccessibilityService() {
             }
         }
         while (queue.isNotEmpty()) queue.removeFirst().recycle()
+    }
+
+    /**
+     * Quarantine one submitted-but-uncertain action immediately before an explicit
+     * context handoff. Its exact result remains durable and is never retried. The
+     * single archive slot is fail-closed: a second unresolved action is not overwritten.
+     */
+    private fun quarantineUncertainPendingActionForContextHandoff(): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val id = prefs.getString("pending_action_id", null) ?: return true
+        val stage = prefs.getString("pending_action_stage", null)
+        val verification = prefs.getString("pending_action_verification_state", null)
+        val submitTime = prefs.getLong("pending_action_submit_time", 0L)
+        val result = prefs.getString("pending_action_result", null) ?: return false
+        val archiveOccupied = !prefs.getString("uncertain_archive_id", null).isNullOrBlank()
+        if (!PendingActionRecoveryPolicy.canQuarantineForContextHandoff(
+                stage, verification, submitTime, archiveOccupied
+            )) return false
+
+        val tool = prefs.getString("pending_action_tool", "unknown").orEmpty()
+        val now = System.currentTimeMillis()
+        prefs.edit()
+            .putString("uncertain_archive_id", id)
+            .putString("uncertain_archive_tool", tool)
+            .putString("uncertain_archive_result", result)
+            .putString("uncertain_archive_stage", stage)
+            .putString("uncertain_archive_verification_state", verification)
+            .putLong("uncertain_archive_submit_time", submitTime)
+            .putLong("uncertain_archive_detected_time",
+                prefs.getLong("pending_action_detected_time", 0L))
+            .putLong("uncertain_archive_time", now)
+            .remove("pending_action_id")
+            .remove("pending_action_result")
+            .remove("pending_action_tool")
+            .remove("pending_action_stage")
+            .remove("pending_action_submit_time")
+            .remove("pending_action_diagnostics_recovery_checked")
+            .remove("pending_action_verification_state")
+            .remove("pending_action_retry_count")
+            .remove("pending_action_last_attempt")
+            .remove("pending_action_detected_time")
+            .apply()
+
+        pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
+        pendingVerificationRunnable = null
+        scheduledPendingVerificationId = null
+        pendingSendRunnable?.let(mainHandler::removeCallbacks)
+        pendingSendRunnable = null
+        scheduledPendingSendId = null
+        recordEvent(now, "ACTION_UNCERTAIN_QUARANTINED_FOR_CONTEXT_HANDOFF",
+            CHATGPT_PACKAGE, "id=" + id + " tool=" + tool +
+                " exact_result_preserved=true active_slot_released=true resend=false delivery_still_uncertain=true")
+        return true
     }
 
     // ChatGPT sometimes exposes the button label on a non-clickable child.
@@ -1178,6 +1252,16 @@ class ChatGptAccessibilityService : AccessibilityService() {
             ).append(" (chars=").append(
                 if (pendingId != null) prefs.getString("pending_action_result", null)?.length ?: 0 else 0
             ).append(")").append('\n')
+            val archivedId = prefs.getString("uncertain_archive_id", null)
+            append("Quarantined uncertain action: ").append(archivedId ?: "none")
+            if (!archivedId.isNullOrBlank()) {
+                append(" tool=").append(prefs.getString("uncertain_archive_tool", "unknown"))
+                append(" saved_result_chars=").append(
+                    prefs.getString("uncertain_archive_result", null)?.length ?: 0
+                )
+                append(" retry=DISABLED delivery=UNCERTAIN")
+            }
+            append('\n')
             append("Last send attempt age ms: ").append(
                 if (pendingId != null && prefs.getLong("pending_action_last_attempt", 0L) > 0L)
                     System.currentTimeMillis() - prefs.getLong("pending_action_last_attempt", 0L) else -1L

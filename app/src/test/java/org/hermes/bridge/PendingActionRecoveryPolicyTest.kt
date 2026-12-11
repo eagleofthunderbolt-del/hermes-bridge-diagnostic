@@ -47,6 +47,25 @@ class PendingActionRecoveryPolicyTest {
     }
 
     @Test
+    fun quarantinesOnlySubmittedUncertainActionsWhenArchiveIsEmpty() {
+        assertTrue(PendingActionRecoveryPolicy.canQuarantineForContextHandoff(
+            "SEND_ATTEMPTED", "UNCERTAIN", 123L, false
+        ))
+        assertFalse(PendingActionRecoveryPolicy.canQuarantineForContextHandoff(
+            "SEND_ATTEMPTED", "UNCERTAIN", 123L, true
+        ))
+        assertFalse(PendingActionRecoveryPolicy.canQuarantineForContextHandoff(
+            "DRAFT_SET", "UNCERTAIN", 123L, false
+        ))
+        assertFalse(PendingActionRecoveryPolicy.canQuarantineForContextHandoff(
+            "SEND_ATTEMPTED", "NOT_SENT", 123L, false
+        ))
+        assertFalse(PendingActionRecoveryPolicy.canQuarantineForContextHandoff(
+            "SEND_ATTEMPTED", "UNCERTAIN", 0L, false
+        ))
+    }
+
+    @Test
     fun schedulerAllowsOnlyReadyDrafts() {
         assertTrue(PendingActionRecoveryPolicy.canScheduleSend("DRAFT_SET", null))
         assertTrue(

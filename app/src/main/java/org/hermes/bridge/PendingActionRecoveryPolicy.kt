@@ -19,4 +19,19 @@ internal object PendingActionRecoveryPolicy {
         stage == "DRAFT_SET" &&
             verificationState != "BLOCKED_BY_USER_DRAFT" &&
             verificationState != "UNCERTAIN"
+
+    /**
+     * An uncertain send may leave the active slot only when its exact result can
+     * be preserved in an empty quarantine slot before an explicit context handoff.
+     */
+    fun canQuarantineForContextHandoff(
+        stage: String?,
+        verificationState: String?,
+        submitTime: Long,
+        archiveOccupied: Boolean
+    ): Boolean =
+        stage == "SEND_ATTEMPTED" &&
+            verificationState == "UNCERTAIN" &&
+            submitTime > 0L &&
+            !archiveOccupied
 }
