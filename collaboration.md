@@ -50,3 +50,20 @@ Build the device-side tool layer as a small typed registry around the existing s
 - Corrected Kotlin interpolation in the registry, marker parser, and tests: final source/test commit `2204321`.
 - GitHub Actions run #310 (`48817638814`) checked out the final commit and reached unit-test execution, but the job was cancelled by the runner before the test task completed. A retry was also cancelled during Gradle setup. This is neither a pass nor a code-test failure.
 - No APK artifact was produced by this run. Physical-device verification remains outstanding.
+
+
+## 2026-12-11 — Stabilize CI and cover split action capture
+
+### Findings
+- Read `odin.md` and `docs/REGRESSION_BASELINE.md` before editing, as required by the project memory.
+- The previous CI run was cancelled during the Gradle installation step; the unit-test task never started. It was not a failing test result.
+- The workflow used `cancel-in-progress: true` for a shared release concurrency group. This allows a newer push to cancel an active build, making multi-commit development runs unreliable.
+
+### Changes
+- Changed the workflow concurrency policy to preserve the active build instead of cancelling it on a newer push.
+- Added focused tests for action markers split across accessibility fragments, split tool names/IDs/targets, legacy HERMES prefix, unknown-tool rejection, incomplete IDs, and character-budget fail-closed behavior.
+- No new device action or permission was added. This remains a parser/tool-layer reliability improvement.
+
+### Verification
+- CI must complete on the resulting commit. The earlier cancelled run is not counted as a pass.
+- No physical-device behavior is claimed.
