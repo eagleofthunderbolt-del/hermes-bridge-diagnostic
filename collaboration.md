@@ -91,3 +91,10 @@ Build the device-side tool layer as a small typed registry around the existing s
 ### Follow-up correction
 - Source review caught a Kotlin raw-string interpolation escape introduced while writing the bounded parser. Corrected it before treating the next CI result as valid.
 - The latest CI run for the previous intermediate commit is superseded by this correction; only the run for the final commit is authoritative.
+
+
+### Second CI diagnosis and parser correction
+- Run #326 compiled but failed four assertions. The progressively-shortest-window approach could accept an ID fragment before later accessibility fragments completed it; it also exposed an optional-target backtracking case in the registry.
+- Updated fragment scanning to prefer the longest bounded window and require the request ID to end at the target field, closing marker, or window end. This keeps split IDs intact and separates the optional target.
+- Hardened registry parsing so a malformed `target=` field cannot be silently ignored by backtracking.
+- Existing split-marker recovery regression tests remain part of the full suite.
