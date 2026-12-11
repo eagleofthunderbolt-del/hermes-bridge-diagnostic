@@ -2589,3 +2589,19 @@ Note: the prior archive section could not reliably isolate dated entries because
 - Updater remains `CHECK_FAILED`: the latest release lacks the official `odin-update.json` asset and no staged updater APK exists. This is separate from pending-action delivery.
 - Evidence classification: app version/service state and lifecycle events are PHYSICAL-DEVICE REPORTED; source safeguards are SOURCE-REVIEWED and the prior 0.6.37 build/tests are BUILD VERIFIED / AUTOMATED-TEST VERIFIED; actual message delivery is UNVERIFIED / UNCERTAIN. No source changes, build, release, merge, or device state changes were made in this analysis.
 - Next justified step: preserve the uncertain pending state and inspect the selector implementation/tests before any source edit. Any correction must require positive evidence that the clicked node is the actual Send/Submit control, while retaining labelled-descendant matching only when the clickable ancestor relationship is unambiguous. Add regression tests for unlabelled nearby clickable controls. Investigate updater manifest publication separately.
+
+
+### 2026-12-11 — Odin 0.6.38: tighten Send-candidate evidence gate
+
+- Mode override freshly read from Mempipe `Odin/MODE_OVERRIDE.md`, resource_version 5550: SUPERVISED. Read the current root collaboration log before inspecting source. This remains the sole ODIN work log.
+- Current branch before this change was `b676d8c51004bf874904455cbd4dc6331a275ef2`; repository tree and PR #2 were inspected. PR #2 remains open/draft/unmerged.
+- Source review of `attemptPendingSend` and `SendCandidateSelector` establishes:
+  - Candidate discovery begins only from a node whose text, content description, or resource ID matches the Send/Submit label expression.
+  - If that source node is not clickable, the code resolves a clickable ancestor through the actual accessibility parent chain, bounded to depth 4. Thus the reported unlabelled target is not, by itself, proof that an unrelated nearby control was selected; the source node had already matched Send evidence.
+  - The selector nevertheless accepted any non-empty `sourceMatch` value, ranking unknown values last rather than rejecting them. This is a genuine defensive gap in the selector contract, though not a proven explanation for the physical-device UNCERTAIN result.
+- Implemented a narrow defense-in-depth change in `SendCandidateDiagnostics.kt`: candidates are now eligible only when `sourceMatch` is one of `CONTENT_DESCRIPTION`, `RESOURCE_ID`, or `TEXT`. Existing compactness, composer-distance, and ancestor-depth filters remain unchanged. A valid labelled descendant with an unlabelled clickable ancestor remains allowed because the descendant is the positive label evidence and the target is its actual accessibility ancestor.
+- Added regression test `rejectsNearbyClickableControlWithoutPositiveSendLabelEvidence`: an otherwise eligible nearby candidate with source `UNKNOWN` is rejected, while a positively labelled candidate remains selectable.
+- Source commits: selector guard `3de6768e5e118aa7403a9636944160510eb0e4d3`; test `bb47962a6fb07fc4f18c8ae208528cf83c14e445`; version bump `98af11442da4d141dcc46e42162d2ac3f8645096`. Version is Odin 0.6.38 / versionCode 73.
+- No changes were made to pending-action state, the saved 3,847-character continuation, send retries, device settings, or updater behavior. The prior physical send remains UNCERTAIN; do not resend it.
+- Verification status at log entry: source and tests committed; automated tests, APK build, artifact identity/hash, and physical-device behavior are PENDING / UNVERIFIED. No public release or merge has occurred.
+- Next step: run the full Android CI workflow on the exact 0.6.38 branch head, inspect test/build results and APK metadata, then only request installation if the artifact is verified. A later fresh device report is required to assess send behavior. Updater manifest publication remains a separate unresolved issue.
