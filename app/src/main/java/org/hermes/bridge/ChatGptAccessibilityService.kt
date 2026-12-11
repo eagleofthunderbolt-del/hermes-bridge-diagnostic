@@ -473,20 +473,39 @@ class ChatGptAccessibilityService : AccessibilityService() {
         // Search a fresh tree. The captured summary alone is not enough because it
         // may contain the draft text even when the message was never submitted.
         val resultRoot = findChatGptRoot()
-        val resultNode = if (resultRoot != null &&
-            resultRoot.packageName?.toString() == CHATGPT_PACKAGE) {
-            findNode(resultRoot) { node ->
-                !node.isEditable && node.isVisibleToUser &&
-                    ((node.text?.toString().orEmpty() + " " +
-                        node.contentDescription?.toString().orEmpty()).contains(result))
+        val visibleResultFragments = ArrayList<String>()
+        if (resultRoot != null && resultRoot.packageName?.toString() == CHATGPT_PACKAGE) {
+            val resultQueue = ArrayDeque<AccessibilityNodeInfo>()
+            resultQueue.add(resultRoot)
+            var resultNodesVisited = 0
+            while (resultQueue.isNotEmpty() && resultNodesVisited < MAX_NODES) {
+                val node = resultQueue.removeFirst()
+                resultNodesVisited++
+                try {
+                    if (node.packageName?.toString() != CHATGPT_PACKAGE) continue
+                    // Never count composer text as proof of delivery.
+                    if (node.isVisibleToUser && !node.isEditable) {
+                        node.text?.toString()?.takeIf { it.isNotBlank() }?.let(visibleResultFragments::add)
+                        node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(visibleResultFragments::add)
+                    }
+                    for (i in 0 until node.childCount) {
+                        val child = node.getChild(i)
+                        if (child != null) {
+                            if (child.packageName?.toString() == CHATGPT_PACKAGE) resultQueue.add(child)
+                            else child.recycle()
+                        }
+                    }
+                } finally {
+                    node.recycle()
+                }
             }
+            while (resultQueue.isNotEmpty()) resultQueue.removeFirst().recycle()
         } else {
             resultRoot?.recycle()
-            null
         }
-        // Exclude the editable composer: matching text there is a draft, not a sent message.
-        val exactResultVisible = resultNode != null
-        resultNode?.recycle()
+        // ChatGPT may split one rendered message across multiple accessibility nodes.
+        // Match the exact saved payload across visible, non-composer fragments.
+        val exactResultVisible = containsNormalizedResultAcrossFragments(visibleResultFragments, result)
 
         if (composerText.isBlank() && exactResultVisible) {
             val verifiedAt = System.currentTimeMillis()

@@ -44,4 +44,27 @@ class PendingActionRecoveryTest {
             classifyPendingRecoveryDraft("User's own draft", "ODIN_RESULT id=pending-1")
         )
     }
+
+    @Test
+    fun deliveryVerificationMatchesResultSplitAcrossAccessibilityFragments() {
+        val result = "ODIN_RESULT id=send-123 tool=DEVICE_TIME value=2026-12-11 07:49:56.435"
+        assertTrue(containsNormalizedResultAcrossFragments(
+            listOf("ODIN_RESULT id=send-", "123 tool=DEVICE_", "TIME value=2026-12-11", " 07:49:56.435"),
+            result
+        ))
+        assertTrue(containsNormalizedResultAcrossFragments(
+            listOf("older message", result, "newer message"),
+            result
+        ))
+    }
+
+    @Test
+    fun deliveryVerificationRejectsMissingOrEmptyPayload() {
+        assertFalse(containsNormalizedResultAcrossFragments(
+            listOf("ODIN_RESULT id=send-123", "tool=DEVICE_STATUS"),
+            "ODIN_RESULT id=send-123 tool=DEVICE_TIME value=now"
+        ))
+        assertFalse(containsNormalizedResultAcrossFragments(listOf("anything"), "  "))
+    }
+
 }
