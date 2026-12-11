@@ -26,6 +26,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var scheduledPendingSendId: String? = null
     private var pendingSendRunnable: Runnable? = null
+    private var scheduledPendingVerificationId: String? = null
+    private var pendingVerificationRunnable: Runnable? = null
     private var heartbeatRunnable: Runnable? = null
     private var heartbeatSettingReceiverRegistered = false
     private val heartbeatSettingReceiver = object : BroadcastReceiver() {
@@ -1288,6 +1290,7 @@ class ChatGptAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         pendingSendRunnable?.let(mainHandler::removeCallbacks)
+        pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
         heartbeatRunnable?.let(mainHandler::removeCallbacks)
         if (heartbeatSettingReceiverRegistered) {
             unregisterReceiver(heartbeatSettingReceiver)
@@ -1295,6 +1298,8 @@ class ChatGptAccessibilityService : AccessibilityService() {
         }
         contextHandoffRetryRunnable?.let(mainHandler::removeCallbacks)
         pendingSendRunnable = null
+        pendingVerificationRunnable = null
+        scheduledPendingVerificationId = null
         heartbeatRunnable = null
         contextHandoffRetryRunnable = null
         scheduledPendingSendId = null
@@ -1441,13 +1446,58 @@ class ChatGptAccessibilityService : AccessibilityService() {
             deferPendingSend(id, "CLICK_AND_GESTURE_REJECTED candidates=" + candidates.size)
         } else {
             prefs.edit().putLong("pending_action_submit_time", System.currentTimeMillis()).apply()
+            schedulePendingVerification(id, 900L)
             recordEvent(System.currentTimeMillis(), "ACTION_SUBMIT_TRIGGERED_WAITING_VERIFY",
                 CHATGPT_PACKAGE, "id=$id method=" + (if (click) "ACCESSIBILITY_CLICK" else "GESTURE_TAP") +
                     " bounds=" + selected.second.flattenToString())
         }
     }
 
+    // Verify a successful click on a timer as well as on accessibility events.
+    // This closes the gap where ChatGPT updates the composer/conversation without
+    // emitting a callback Odin happens to observe. A timeout never causes a blind
+    // resend: verifyPendingAction decides SENT, NOT_SENT, or UNCERTAIN.
+    private fun schedulePendingVerification(id: String, delayMs: Long) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (prefs.getString("pending_action_id", null) != id ||
+            prefs.getString("pending_action_stage", "") != "SEND_ATTEMPTED" ||
+            prefs.getString("pending_action_verification_state", "") == "UNCERTAIN") return
+
+        if (scheduledPendingVerificationId == id && pendingVerificationRunnable != null) return
+        pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
+        scheduledPendingVerificationId = id
+        recordEvent(System.currentTimeMillis(), "ACTION_SEND_VERIFY_SCHEDULED", CHATGPT_PACKAGE,
+            "id=$id delay_ms=$delayMs")
+
+        lateinit var task: Runnable
+        task = Runnable {
+            if (pendingVerificationRunnable === task) {
+                pendingVerificationRunnable = null
+                scheduledPendingVerificationId = null
+            }
+            if (prefs.getBoolean(KEY_MONITORING_PAUSED, false) ||
+                prefs.getString("pending_action_id", null) != id ||
+                prefs.getString("pending_action_stage", "") != "SEND_ATTEMPTED" ||
+                prefs.getString("pending_action_verification_state", "") == "UNCERTAIN") return@Runnable
+
+            verifyPendingAction("")
+            if (prefs.getString("pending_action_id", null) == id &&
+                prefs.getString("pending_action_stage", "") == "SEND_ATTEMPTED" &&
+                prefs.getString("pending_action_verification_state", "") != "UNCERTAIN") {
+                val submittedAt = prefs.getLong("pending_action_submit_time", 0L)
+                val elapsed = if (submittedAt > 0L) System.currentTimeMillis() - submittedAt else 0L
+                val nextDelay = if (elapsed < 10_000L) 1_500L else 3_000L
+                schedulePendingVerification(id, nextDelay)
+            }
+        }
+        pendingVerificationRunnable = task
+        mainHandler.postDelayed(task, delayMs.coerceAtLeast(250L))
+    }
+
     private fun clearPendingAction() {
+        pendingVerificationRunnable?.let(mainHandler::removeCallbacks)
+        pendingVerificationRunnable = null
+        scheduledPendingVerificationId = null
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val edit = prefs.edit()
         if (prefs.getString("pending_action_tool", "") == "HEARTBEAT") {
