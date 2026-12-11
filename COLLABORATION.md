@@ -140,3 +140,17 @@ This file is the sole location for future ODIN collaboration and work logs.
 - Updated the PR branch workflow in commit `5bf3dca8c3b5b607b3b6715a9de8866ba2f27d46`: push validation for this branch, pull-request validation against main, `cancel-in-progress: false`, and release publication only for non-skipped pushes to main.
 - Main validation run #319 / ID `48819184071` was cancelled during the unit-test step. The test task did not report pass or failure; APK build and artifact steps were skipped. This is not a code-test failure.
 - Exact 0.6.33 candidate source remains commit `5f99f2da5c0daee4eeb5cc023d083ee9cb3150b1`; the current PR head is the workflow change above. CI for that exact head has not yet been returned. No APK is offered and no device behavior is claimed.
+
+
+### 2026-12-11 — Review finding from ODIN 0.6.33 CI run #329
+
+- Reviewed GitHub Actions run #329 / ID `48819610139`, dispatched on branch `fix/verified-staged-apk-cleanup-0626` at commit `5bf3dca8c3b5b607b3b6715a9de8866ba2f27d46`.
+- Result: `:app:testDebugUnitTest` FAILED; 51 tests completed, 2 failed. APK build and artifact steps were skipped.
+- Failing tests:
+  - `OdinToolRegistryTest.rejectsUnknownToolsAndMalformedIdentifiers`, line 35.
+  - `OdinToolRegistryTest.acceptsBoundedIdsAndRejectsOversizedIds`, line 49.
+- Independent source inspection of `OdinToolRegistry.kt` identifies the likely common cause: `Regex.find(text)` accepts a valid prefix of an invalid token because the request-ID group is bounded to 1–64 allowed characters but has no required token boundary after the match. Thus `id=bad.id` can be accepted as `id=bad`, and a 65-character ID can be accepted as its first 64 characters. This is a source-confirmed parser weakness consistent with both failing assertions.
+- Minimal correction proposal: require a token boundary immediately after the optional target/ID, e.g. end-of-input, whitespace, or the closing `]]` marker. Preserve substring detection and all existing tool allowlisting. Keep regression tests for dotted IDs, overlong IDs, valid 64-character IDs, and optional target IDs.
+- This is a review finding, not an implementation: no registry source/test files were changed by this reviewer. The UI source compiled in the run, but unit tests failed and no APK was produced.
+- Current branch had advanced to `7102d9eb3f72ea66f80ed56d471192930c78f4f3` after the tested commit, with only a collaboration-log update; the registry source remained unchanged at the inspected checkpoint.
+- Next action: the registry implementer should apply the token-boundary correction, add/retain the focused assertions, and rerun the full CI workflow on the exact new head. The ODIN UI/branding changes remain included in the branch but are not yet build-verified.
