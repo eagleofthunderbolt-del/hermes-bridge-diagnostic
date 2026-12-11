@@ -15,9 +15,9 @@ internal fun findActionMarkerAcrossFragments(
     val markerPattern = Regex(
         """(?:\[\s*\[\s*)?(?:O\s*D\s*I\s*N\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:|H\s*E\s*R\s*M\s*E\s*S\s*_\s*A\s*C\s*T\s*I\s*O\s*N\s*:)\s*""" +
             """(${OdinToolRegistry.spacedToolPattern()})\s*""" +
-            """I\s*D\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}?)""" +
-            """(?:\s+T\s*A\s*R\s*G\s*E*T\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}?))?""" +
-            """\s*(?:\]\])?$""",
+            """I\s*D\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63})(?=\s+T\s*A\s*R\s*G\s*E*T\s*=|\s*\]\]|$)""" +
+            """(?:\s+T\s*A\s*R\s*G\s*E*T\s*=\s*([A-Za-z0-9_-](?:\s*[A-Za-z0-9_-]){0,63}))?(?=\s*\]\]|$)""" +
+            """\s*(?:\]\])?""",
         RegexOption.IGNORE_CASE
     )
 
@@ -25,7 +25,7 @@ internal fun findActionMarkerAcrossFragments(
     // followed by unrelated accessibility nodes without joining that text to its ID.
     for (start in parts.indices) {
         val endLimit = minOf(parts.size, start + 8)
-        for (end in start until endLimit) {
+        for (end in endLimit - 1 downTo start) {
             val window = buildString {
                 for (index in start..end) {
                     if (isNotEmpty()) append(' ')
