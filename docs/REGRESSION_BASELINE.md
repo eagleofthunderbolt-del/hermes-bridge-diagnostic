@@ -308,3 +308,12 @@ Evidence status:
 - Source change is a candidate until CI completes and the independent reviewer
   inspects the exact diff.
 - Physical-device verification is required after installing 0.6.26.
+
+
+## 0.6.26 candidate CI and test follow-up
+
+- The Android workflow now includes `pull_request` targeting `main` so future PRs can run the unit-test and APK-build gates.
+- Release publication is explicitly limited to pushes on `main`; a pull-request run must not publish or overwrite a release.
+- The current PR still needs a manual `workflow_dispatch` against its feature branch because GitHub evaluates pull-request workflow triggers from the base branch until this workflow change is merged.
+- Cleanup deletion is now behind a pure `deleteStagedApkIfSafe` gate. Added tests proving a failed delete returns false (so caller retains metadata) and ineligible files never reach the deletion callback.
+- Test suite now includes 9 focused tests. This is source/test coverage only until CI executes it.
